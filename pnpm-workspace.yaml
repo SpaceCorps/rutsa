@@ -1,0 +1,7 @@
+# One package, the app at the root; this file holds pnpm's settings.
+
+# The cooldown of obop's pin policy (D23, docs/DECISIONS.md 1.1 in SpaceCorps/obop): a JavaScript
+# package version may be installed only when it has been published for at least 7 days (minutes),
+# and resolution fails otherwise.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true

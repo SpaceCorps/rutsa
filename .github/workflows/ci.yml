@@ -1,0 +1,68 @@
+# Checks and tests every push and pull request, and builds the app for Android (an APK to download)
+# and for the iOS Simulator. Actions are pinned by commit SHA, as in obop (docs/ENGINEERING.md 2.3
+# there). JavaScript tooling goes through `vp`; the Expo CLI, Gradle, CocoaPods and Xcode run
+# through `vp run` scripts (the mobile-toolchain exception, OR-34).
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Only pnpm-lock.yaml may exist
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$' || true)
+          if [ -n "$bad" ]; then echo "forbidden lockfiles:"; echo "$bad"; exit 1; fi
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.21.2
+      - run: vp install --frozen-lockfile
+      - name: Format, lint and type-check
+        run: vp check
+      - name: Unit tests
+        run: vp test
+      - name: The Expo packages match the bill of materials of the pinned expo (offline)
+        run: vp run check:sdk
+
+  # The release APK, signed with the debug key (no store signing yet), for the phone and the emulator
+  # (arm64-v8a and x86_64).
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: The JDK 17 of the runner image (React Native's Gradle build wants 17)
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.21.2
+      - run: vp install --frozen-lockfile
+      - name: Generate android/
+        run: vp run android:prebuild
+      - name: Build the release APK
+        run: vp run android:build:release
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: rutsa-android-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
+
+  # An app for the iOS Simulator, signed ad hoc with no account (no Apple account is used).
+  ios:
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.21.2
+      - run: vp install --frozen-lockfile
+      - name: Generate ios/
+        run: vp run ios:prebuild
+      - name: Install the pods
+        run: vp run ios:pods
+      - name: Build for the Simulator
+        run: vp run ios:build:simulator

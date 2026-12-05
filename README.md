@@ -1,0 +1,38 @@
+# Rutsa
+
+A mileage log that runs on the phone alone: start, pause and stop a trip by hand, add one afterwards, and keep every trip encrypted on the phone, sent nowhere. React Native on Expo SDK 58, for Android and iOS. A prototype (phase 1); the product, its phases and what is built are in [docs/spec.md](docs/spec.md).
+
+Rutsa began as an app of [obop](https://github.com/SpaceCorps/obop) (pull request 142 there) and uses two of its packages, `@obop/trip-core` (the distance rules) and `@obop/ui-native` (the theme and the components), unchanged.
+
+## Start
+
+You need Node, [Vite+](https://viteplus.dev) (`vp`) and pnpm 12.6.0; for a build, the Android SDK (and an emulator) or Xcode on a Mac. JavaScript tooling goes through `vp`, and pnpm is the only package manager.
+
+```sh
+vp install            # the dependencies (pnpm)
+vp check              # format, lint and type-check
+vp test               # the unit tests
+```
+
+On the Android emulator (an AVD named `rutsa`):
+
+```sh
+vp run android:prebuild     # generates android/ (never checked in)
+vp run emulator:ship        # check, test, build the release APK, install and open it
+```
+
+On a Mac with Xcode:
+
+```sh
+vp run ios:prebuild && vp run ios:pods && vp run ios:build:simulator
+```
+
+The other scripts and the commands for trying the app on the emulator are in [docs/spec.md](docs/spec.md) 15.2.
+
+## Status
+
+Built and run on the Android emulator. Not yet run in the iOS Simulator or on a real phone. Not signed for a store: the release build is signed with the debug key. English only.
+
+## Licence
+
+Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Copyright 2026 SpaceCorps contributors.
