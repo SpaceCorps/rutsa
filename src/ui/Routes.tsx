@@ -32,7 +32,7 @@ const closedProblems = new Set<Problem>();
 
 /**
  * The screens, once the trips could be opened: the three tabs of the switcher at the bottom
- * (History, Record in the middle, the home screen, D4, and Profile), the switcher holding the
+ * (History, Map in the middle, the home screen, D4, and Profile), the switcher holding the
  * record widget, where a trip is recorded, on all three (`useRecordPanel`), a small stack
  * (`ui/view/router.ts`) of the screens pushed over them without the switcher (a trip, Manual add, the
  * permissions), the back button of Android, the check of a recording (C5), which runs here
@@ -48,9 +48,9 @@ export function Routes({
   recoveredStaleFile: boolean;
 }) {
   const [stack, dispatch] = useReducer(reduce, [{ name: "home" }] as Route[]);
-  const [tab, setTab] = useState<Tab>("record");
+  const [tab, setTab] = useState<Tab>("map");
   // A tab is drawn once it was shown, and then kept, so coming back to it finds it as it was.
-  const [opened, setOpened] = useState<ReadonlySet<Tab>>(() => new Set<Tab>(["record"]));
+  const [opened, setOpened] = useState<ReadonlySet<Tab>>(() => new Set<Tab>(["map"]));
   const { active } = useTrips(store);
   const check = useRecordingCheck();
   const status = usePhoneStatus();
@@ -83,16 +83,16 @@ export function Routes({
   const recording = useRecordPanel({ store, nav, check, compact: onOpenTrip });
   const keyboard = useKeyboardShown();
 
-  // One screen back while there is one; Profile and History go to Record; on Record the system
-  // leaves the app.
+  // One screen back while there is one; Profile and History go to Map; on Map the system leaves
+  // the app.
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       switch (backPress(stack, tab)) {
         case "back":
           nav.back();
           return true;
-        case "record":
-          nav.tab("record");
+        case "map":
+          nav.tab("map");
           return true;
         case "leave":
           return false;
@@ -152,13 +152,15 @@ export function Routes({
             keep room at their bottom for the switcher, which lies over them. */}
         <InsetsProvider insets={{ ...shown, bottom: shown.bottom + (barShown ? barRoom : 0) }}>
           <View style={{ flex: 1, display: screen === null ? "flex" : "none" }}>
-            <View style={{ flex: 1, display: tab === "record" ? "flex" : "none" }}>
+            <View style={{ flex: 1, display: tab === "map" ? "flex" : "none" }}>
               <Home
                 store={store}
                 nav={nav}
                 recoveredStaleFile={recoveredStaleFile}
                 warning={recording.warning}
                 restart={recording.restart}
+                readiness={status?.readiness ?? null}
+                seen={screen === null && tab === "map"}
               />
             </View>
             {opened.has("history") ? (

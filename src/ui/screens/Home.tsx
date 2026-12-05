@@ -1,28 +1,39 @@
-import { Banner, Text, useTheme, type BannerTone } from "@obop/ui-native";
-import { useState } from "react";
-import { View } from "react-native";
+import { Banner, Text, useInsets, useTheme, type BannerTone } from "@obop/ui-native";
+import { useEffect, useRef, useState } from "react";
+import { useWindowDimensions, View } from "react-native";
+import type { Readiness } from "../../core/liveness.ts";
 import { formatKm, phoneTimeZone, totals } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t, tp, type MessageKey } from "../../i18n/index.ts";
+import { MapButton } from "../components/MapButton.tsx";
+import { MapSheet, SHEET_FOLDED } from "../components/MapSheet.tsx";
+import { RutsaMap, type MapCamera } from "../components/map/RutsaMap.tsx";
 import { Screen } from "../components/Screen.tsx";
-import { useNow } from "../hooks/phone.ts";
-import { useTrips } from "../hooks/trips.ts";
-import { tOs } from "../system/os-text.ts";
+import { useActive, useNow } from "../hooks/phone.ts";
+import { useWatchedPosition } from "../hooks/position.ts";
+import { useLastPlace, useRoute, useTrips } from "../hooks/trips.ts";
+import { GROUP_RADIUS, MAP_BUTTON } from "../look.ts";
 import type { Blocked } from "../record/RecordPanel.tsx";
+import { tOs } from "../system/os-text.ts";
+import {
+  followAfter,
+  lastRecordedTrip,
+  LAST_PLACE_ZOOM,
+  openingView,
+  POSITION_ZOOM,
+  positionSource,
+  type Follow,
+} from "../view/map-camera.ts";
+import { lastPosition, routeLines } from "../view/map-route.ts";
 import type { Warning } from "../view/recording-view.ts";
-import { RecentTrips } from "../components/RecentTrips.tsx";
-import { RutsaMap, type LngLat } from "../components/map/RutsaMap.tsx";
 import type { Nav } from "../view/router.ts";
-import { GROUP_INSET, GROUP_RADIUS, HEADER_BUTTON } from "../look.ts";
-import { ScreenHeader } from "../components/ScreenHeader.tsx";
-import { SectionHeader } from "../components/SectionHeader.tsx";
 import { recentLine, recentTrips } from "../view/trips-list.ts";
 
-/** Where the map of the home screen opens, until it follows the phone (G2). */
-const STOCKHOLM: LngLat = [18.0686, 59.3293];
+/** How long the map takes to glide to the phone, in milliseconds. */
+const GLIDE_MS = 600;
 
-/** The height of the map's card on the home screen (G1). */
-const MAP_CARD_HEIGHT = 260;
+/** The share of the screen an open sheet may take. */
+const SHEET_SHARE = 0.55;
 
 // Read once in this start of the app: the note comes back only with another replaced file.
 let restoredNoteRead = false;
@@ -68,11 +79,14 @@ function warningBanner(
 }
 
 /**
- * The first screen, the tab Record (D4): the one warning of a recording that matters most
- * (`warningOf`, from `useRecordPanel`) with its way on (Restart recording, or the way to the
- * permissions), the totals of today and this month (they leave the open trip out until it ends;
- * they follow the phone's day) and the trips of today and yesterday that ended. The trip being recorded and its
- * buttons are in the switcher at the bottom, the same on every tab (`RecordPanel.tsx`).
+ * The first screen, the tab Map (D4; a map since G2, docs/spec.md 15.4): the map over the whole
+ * screen, with the phone's position and the route of the trip that records, following the phone
+ * until the driver moves it with a finger (Show my location follows again). Over its top the one
+ * warning of a recording that matters most (`warningOf`, from `useRecordPanel`) with its way on;
+ * over its bottom, above the switcher, the sheet with the km of today and of this month (they leave
+ * the open trip out until it ends; they follow the phone's day) that opens to the trips of today
+ * and yesterday. The trip being recorded and its buttons are in the switcher, the same on every tab
+ * (`RecordPanel.tsx`).
  */
 export function Home({
   store,
@@ -80,6 +94,8 @@ export function Home({
   recoveredStaleFile,
   warning,
   restart,
+  readiness,
+  seen,
 }: {
   store: TripRepository;
   nav: Nav;
@@ -88,14 +104,77 @@ export function Home({
   warning: Warning | null;
   /** Restart recording, from `useRecordPanel`. */
   restart: () => void;
+  /** What the phone says about location (`usePhoneStatus`), `null` before its first answer. */
+  readiness: Readiness | null;
+  /** The tab is shown, with no screen over it: only then does the map ask for the position. */
+  seen: boolean;
 }) {
   const theme = useTheme();
-  const { trips } = useTrips(store);
+  const insets = useInsets();
+  const window = useWindowDimensions();
+  const { trips, active } = useTrips(store);
   // For the day: Today, This month and Recent trips change with it, not by the second.
   const now = useNow(30_000);
+  const inFront = useActive();
   const [restoredRead, setRestoredRead] = useState(restoredNoteRead);
   const zone = phoneTimeZone();
   const sum = totals(trips, now, zone);
+
+  // The phone's position: the newest position of the trip that records, else the map's own
+  // updates while it is seen and location is allowed (`positionSource`), else none.
+  const recording = active?.state === "recording";
+  const route = useRoute(store, active?.id ?? null, active?.state ?? null);
+  const source = positionSource({ recording, readiness, seen, inFront });
+  const watched = useWatchedPosition(source === "watch");
+  const position = source === "trip" ? lastPosition(route) : source === "watch" ? watched : null;
+  const lastPlace = useLastPlace(store, lastRecordedTrip(trips)?.id ?? null);
+
+  const camera = useRef<MapCamera>(null);
+  const [follow, setFollow] = useState<Follow>("follow");
+  // How far the app has placed the camera itself: not yet, on the last place, or on the phone.
+  const placed = useRef<"none" | "last" | "position">("none");
+  // Where the map opens: what is known at the first draw (`initialViewState` is read once).
+  const [opening] = useState(() => openingView(position, lastPlace));
+
+  // A trip that starts, or goes on after a pause: the map follows the car.
+  const recordingId = recording ? (active?.id ?? null) : null;
+  useEffect(() => {
+    if (recordingId !== null) setFollow(followAfter({ type: "trip" }));
+  }, [recordingId]);
+
+  // While it follows, the map glides to each new position; the first time it also comes close.
+  const lon = position?.[0];
+  const lat = position?.[1];
+  useEffect(() => {
+    if (follow !== "follow" || lon === undefined || lat === undefined) return;
+    const first = placed.current !== "position";
+    placed.current = "position";
+    camera.current?.easeTo({
+      center: [lon, lat],
+      ...(first ? { zoom: POSITION_ZOOM } : {}),
+      duration: GLIDE_MS,
+    });
+  }, [follow, lon, lat]);
+
+  // No position yet: the map shows the last place of the last trip instead of Stockholm.
+  const lastLon = lastPlace?.[0];
+  const lastLat = lastPlace?.[1];
+  useEffect(() => {
+    if (placed.current !== "none" || lastLon === undefined || lastLat === undefined) return;
+    placed.current = "last";
+    camera.current?.jumpTo({ center: [lastLon, lastLat], zoom: LAST_PLACE_ZOOM });
+  }, [lastLon, lastLat]);
+
+  const locate = () => {
+    setFollow(followAfter({ type: "locate" }));
+    if (position === null) return;
+    placed.current = "position";
+    camera.current?.easeTo({
+      center: [position[0], position[1]],
+      zoom: POSITION_ZOOM,
+      duration: GLIDE_MS,
+    });
+  };
 
   const shown =
     warning === null
@@ -105,92 +184,94 @@ export function Home({
           fix: () => nav.push({ name: "permissions", next: "restart" }),
         });
 
+  // What lies over the map: the banners from its top, the sheet from above the switcher (the
+  // bottom inset of the tabs holds the switcher's room, `Routes.tsx`).
+  const top = insets.top + theme.space[2];
+  const sheetBottom = insets.bottom;
+  const overSheet = sheetBottom + SHEET_FOLDED + theme.space[3];
+  const openHeight = Math.min(
+    window.height * SHEET_SHARE,
+    window.height - sheetBottom - top - MAP_BUTTON - theme.space[4],
+  );
+
   return (
-    <Screen
-      floatingHeaderHeight={HEADER_BUTTON}
-      title={t("app.title")}
-      // "Record" in the middle and the pill Edit at the right (a PLACEHOLDER of stage 2: no tap yet).
-      titleSlot={
-        <ScreenHeader
-          title={t("tabs.record")}
-          right={{
-            text: t("header.edit"),
-            label: t("header.edit"),
-            inactive: true,
-            testID: "record-edit",
-          }}
-        />
-      }
-    >
-      {recoveredStaleFile && !restoredRead ? (
-        <Banner
-          tone="warning"
-          title={t("home.restored.title")}
-          message={t("home.restored.message")}
-          action={{
-            label: t("home.restored.action"),
-            onPress: () => {
-              restoredNoteRead = true;
-              setRestoredRead(true);
-            },
-          }}
-          testID="restored"
-        />
-      ) : null}
+    <Screen bare title={t("tabs.map")}>
+      <RutsaMap
+        style={{ flex: 1 }}
+        opening={opening}
+        route={routeLines(route)}
+        position={position}
+        inset={{ top, bottom: overSheet }}
+        cameraRef={camera}
+        onUserMove={() => setFollow(followAfter({ type: "gesture" }))}
+        testID="map"
+      />
 
-      {shown ? (
-        <Banner
-          tone={shown.tone}
-          title={shown.title}
-          {...(shown.action ? { action: shown.action } : {})}
-          testID={`warning-${warning?.kind ?? ""}`}
-        />
-      ) : null}
-      {warning?.kind === "signal" ? (
-        <Text tone="muted" testID="signal-detail">
-          {tp("recording.signal.detail", warning.note.dropped, { total: warning.note.stored })}
-        </Text>
-      ) : null}
-
-      {/* The map on a card (G1): Stockholm until the app's own position comes in G2, where the
-          map takes the whole screen. */}
       <View
-        style={{ height: MAP_CARD_HEIGHT, borderRadius: GROUP_RADIUS, overflow: "hidden" }}
-        testID="map-card"
+        pointerEvents="box-none"
+        style={{
+          position: "absolute",
+          top,
+          left: insets.left + theme.space[3],
+          right: insets.right + theme.space[3],
+          gap: theme.space[2],
+        }}
       >
-        <RutsaMap center={STOCKHOLM} zoom={11} style={{ flex: 1 }} testID="map" />
+        {recoveredStaleFile && !restoredRead ? (
+          <Banner
+            tone="warning"
+            title={t("home.restored.title")}
+            message={t("home.restored.message")}
+            action={{
+              label: t("home.restored.action"),
+              onPress: () => {
+                restoredNoteRead = true;
+                setRestoredRead(true);
+              },
+            }}
+            testID="restored"
+          />
+        ) : null}
+        {shown ? (
+          <Banner
+            tone={shown.tone}
+            title={shown.title}
+            {...(shown.action ? { action: shown.action } : {})}
+            testID={`warning-${warning?.kind ?? ""}`}
+          />
+        ) : null}
+        {warning?.kind === "signal" ? (
+          <View
+            style={{
+              padding: theme.space[3],
+              borderRadius: GROUP_RADIUS / 2,
+              backgroundColor: theme.c.surface,
+            }}
+          >
+            <Text tone="muted" testID="signal-detail">
+              {tp("recording.signal.detail", warning.note.dropped, { total: warning.note.stored })}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
-      {/* The totals under a header on a card, as Recent trips. */}
-      <View style={{ gap: theme.space[2] }} testID="statistics">
-        <SectionHeader title={t("home.statistics")} />
+      {position === null ? null : (
         <View
-          style={{
-            flexDirection: "row",
-            gap: 24,
-            paddingHorizontal: GROUP_INSET,
-            paddingVertical: theme.space[3],
-            borderRadius: GROUP_RADIUS,
-            backgroundColor: theme.c.surface,
-          }}
+          style={{ position: "absolute", right: insets.right + theme.space[3], bottom: overSheet }}
         >
-          <View style={{ flex: 1 }}>
-            <Text tone="muted">{t("home.today")}</Text>
-            <Text variant="title" testID="today-km">
-              {formatKm(sum.todayM, LANGUAGE)}
-            </Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text tone="muted">{t("home.month")}</Text>
-            <Text variant="title" testID="month-km">
-              {formatKm(sum.monthM, LANGUAGE)}
-            </Text>
-          </View>
+          <MapButton
+            icon="locate"
+            label={t("map.locate")}
+            active={follow === "follow"}
+            onPress={locate}
+            testID="locate"
+          />
         </View>
-      </View>
+      )}
 
-      {/* All the trips of today and yesterday, and the way to History. */}
-      <RecentTrips
+      <MapSheet
+        today={formatKm(sum.todayM, LANGUAGE)}
+        month={formatKm(sum.monthM, LANGUAGE)}
         lines={recentTrips(trips, now, zone).map((trip) =>
           recentLine(trip, now, LANGUAGE, zone, {
             today: t("day.today"),
@@ -201,6 +282,8 @@ export function Home({
         )}
         onOpen={(id) => nav.push({ name: "trip", id })}
         onHistory={() => nav.tab("history")}
+        bottom={sheetBottom}
+        openHeight={openHeight}
       />
     </Screen>
   );

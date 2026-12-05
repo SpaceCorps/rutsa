@@ -200,3 +200,21 @@ describe("the title of a screen", () => {
     expect(elements(tree)).toContain(slot);
   });
 });
+
+describe("a bare screen (the map of the home screen)", () => {
+  test("is its content on the screen's ground, with no header, no scrolling and no padding", () => {
+    const child = <input data-testid="map" />;
+    const tree = Screen({ title: "Map", bare: true, children: child });
+    const all = elements(tree);
+    expect(all).toContain(child);
+    expect(all.filter((e) => e.type === Text)).toHaveLength(0);
+    expect(all.some((e) => (e.props as { testID?: string }).testID === "screen-header")).toBe(
+      false,
+    );
+    expect(all.some((e) => (e.props as { testID?: string }).testID === "screen-body")).toBe(false);
+    expect((tree as ReactElement<{ style: unknown }>).props.style).toEqual({
+      flex: 1,
+      backgroundColor: "#fff",
+    });
+  });
+});

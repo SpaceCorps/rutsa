@@ -69,6 +69,15 @@ export const MAP_DARK: MapPalette = {
   labelHalo: "#1c1c1e",
 };
 
+/** The route of a trip on the map: the red of recording, which reads on both palettes. */
+export const MAP_ROUTE = RECORD_RED;
+
+/** The phone's position on the map: the blue of iOS in the dark, as maps mark "you are here". */
+export const MAP_ME = "#0a84ff";
+
+/** The white ring round the phone's position, so it reads over a road and over the route. */
+export const MAP_ME_RING = "#ffffff";
+
 /**
  * The same map in the light, for the light theme of stage 2 (the choice in Profile): a pale
  * ground, white streets with a grey edge, yellow motorways, light blue water and green parks.
@@ -120,6 +129,9 @@ export const ROUND_ICON_SIZE = 32;
 
 /** The height of a button of the header, and so of the header. */
 export const HEADER_BUTTON = 40;
+
+/** The diameter of a round button over the map (Show my location). */
+export const MAP_BUTTON = 44;
 
 /** The thickness of the line round the switcher. */
 export const TAB_BAR_LINE = 1;

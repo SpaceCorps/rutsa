@@ -50,15 +50,15 @@ describe("the back button of Android", () => {
 
   test("a screen over the tabs goes back, Profile and History go to Record, Record leaves", () => {
     expect(backPress([home, { name: "trip", id: "t1" }], "history")).toBe("back");
-    expect(backPress([home], "history")).toBe("record");
-    expect(backPress([home], "profile")).toBe("record");
-    expect(backPress([home], "record")).toBe("leave");
+    expect(backPress([home], "history")).toBe("map");
+    expect(backPress([home], "profile")).toBe("map");
+    expect(backPress([home], "map")).toBe("leave");
   });
 });
 
 describe("the switcher", () => {
   test("History, Record and Profile, in that order", () => {
-    expect(TABS).toEqual(["history", "record", "profile"]);
+    expect(TABS).toEqual(["history", "map", "profile"]);
   });
 });
 

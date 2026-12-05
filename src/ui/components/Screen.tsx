@@ -43,6 +43,12 @@ export type ScreenProps = {
    * when the inset holds its room).
    */
   floatingHeaderHeight?: number;
+  /**
+   * The content fills the whole screen, to its edges and under the system bars, with no header, no
+   * scrolling and no padding: the map of the home screen (G2), which lays out what lies over it
+   * with the insets itself. `title` is not shown then.
+   */
+  bare?: boolean;
   children: ReactNode;
 };
 
@@ -105,12 +111,20 @@ export function Screen({
   footerToEdges = false,
   footerBare = false,
   floatingHeaderHeight,
+  bare = false,
   children,
 }: ScreenProps) {
   const t = useTheme();
   const insets = useInsets();
   const words = useWords();
   const window = useWindowDimensions();
+  if (bare) {
+    return (
+      <View style={{ flex: 1, backgroundColor: t.c.bg }} testID="screen-bare">
+        {children}
+      </View>
+    );
+  }
   const inline = compactInLandscape && window.width > window.height;
   const back = onBack ? (
     <Button label={words.back} variant="ghost" onPress={onBack} fit={backAtStart || inline} />

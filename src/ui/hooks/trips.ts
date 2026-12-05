@@ -4,6 +4,7 @@ import { startProgressReader } from "../../core/progress-reader.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import type { Trip } from "../../core/types.ts";
 import { onChange } from "../../native/bus.ts";
+import { lastPosition, type LngLat, type RoutePoint } from "../view/map-route.ts";
 import { useActive } from "./phone.ts";
 
 export interface Trips {
@@ -84,4 +85,58 @@ export function useProgress(
     });
   }, [store, tripId, state, active]);
   return progress;
+}
+
+/**
+ * The stored positions of the open trip, for its route on the map (G2): read as its count is, at
+ * once and when positions are stored, at most every few seconds (`core/progress-reader.ts`), and
+ * not while the app is in the background. Empty without an open trip; the positions of the same
+ * trip stay on the map while they are read again.
+ */
+export function useRoute(
+  store: TripRepository,
+  tripId: string | null,
+  state: string | null,
+): readonly RoutePoint[] {
+  const active = useActive();
+  const [points, setPoints] = useState<readonly RoutePoint[]>([]);
+  const shownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (shownFor.current !== tripId) setPoints([]);
+    shownFor.current = tripId;
+    return startProgressReader<readonly RoutePoint[]>({
+      id: active ? tripId : null,
+      read: (id) => store.points(id),
+      subscribe: onChange,
+      clock: () => Date.now(),
+      set: setPoints,
+      setTimeout: (run, ms) => setTimeout(run, ms),
+      clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    });
+  }, [store, tripId, state, active]);
+  return points;
+}
+
+/**
+ * The newest stored position of a trip that ended, read once for each trip: where the map opens
+ * when the phone's own position is not known (`openingView`). `null` for a trip added by hand, which
+ * has no positions, and until it was read.
+ */
+export function useLastPlace(store: TripRepository, tripId: string | null): LngLat | null {
+  const [place, setPlace] = useState<LngLat | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (tripId === null) {
+      setPlace(null);
+      return;
+    }
+    store.points(tripId).then(
+      (points) => alive && setPlace(lastPosition(points)),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [store, tripId]);
+  return place;
 }
