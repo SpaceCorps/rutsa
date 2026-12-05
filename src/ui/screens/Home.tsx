@@ -11,11 +11,18 @@ import { tOs } from "../system/os-text.ts";
 import type { Blocked } from "../record/RecordPanel.tsx";
 import type { Warning } from "../view/recording-view.ts";
 import { RecentTrips } from "../components/RecentTrips.tsx";
+import { RutsaMap, type LngLat } from "../components/map/RutsaMap.tsx";
 import type { Nav } from "../view/router.ts";
 import { GROUP_INSET, GROUP_RADIUS, HEADER_BUTTON } from "../look.ts";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { SectionHeader } from "../components/SectionHeader.tsx";
 import { recentLine, recentTrips } from "../view/trips-list.ts";
+
+/** Where the map of the home screen opens, until it follows the phone (G2). */
+const STOCKHOLM: LngLat = [18.0686, 59.3293];
+
+/** The height of the map's card on the home screen (G1). */
+const MAP_CARD_HEIGHT = 260;
 
 // Read once in this start of the app: the note comes back only with another replaced file.
 let restoredNoteRead = false;
@@ -144,6 +151,15 @@ export function Home({
           {tp("recording.signal.detail", warning.note.dropped, { total: warning.note.stored })}
         </Text>
       ) : null}
+
+      {/* The map on a card (G1): Stockholm until the app's own position comes in G2, where the
+          map takes the whole screen. */}
+      <View
+        style={{ height: MAP_CARD_HEIGHT, borderRadius: GROUP_RADIUS, overflow: "hidden" }}
+        testID="map-card"
+      >
+        <RutsaMap center={STOCKHOLM} zoom={11} style={{ flex: 1 }} testID="map" />
+      </View>
 
       {/* The totals under a header on a card, as Recent trips. */}
       <View style={{ gap: theme.space[2] }} testID="statistics">

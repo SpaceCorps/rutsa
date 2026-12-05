@@ -75,6 +75,21 @@ describe("the catalogue", () => {
     }
   });
 
+  test("the explanation before the first trip says what the map sends, on both systems", () => {
+    // The tiles of the map come from a server that sees the area on the screen (docs/spec.md
+    // 14.3 "The map"); the explanation says so, and that the trips are never sent.
+    for (const system of ["android", "ios"] as const) {
+      const text = tOn(system, "disclosure.body");
+      expect(text, system).toContain("OpenFreeMap");
+      expect(text, system).toMatch(
+        /sees your IP address and the area on the screen, never your trips/,
+      );
+    }
+    // The backup of the iPhone is named on iOS only.
+    expect(tOn("ios", "disclosure.body")).toContain("backup");
+    expect(tOn("android", "disclosure.body")).not.toContain("backup");
+  });
+
   test("a key with plural forms has both forms, and each form shows the count", () => {
     const plural = entries.filter(([key]) => /\.(one|other)$/.test(key));
     const bases = new Set(plural.map(([key]) => key.replace(/\.(one|other)$/, "")));

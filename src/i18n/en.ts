@@ -51,6 +51,7 @@ export const en = {
   "home.pause": "Pause",
   "home.resume": "Resume",
   "home.statistics": "Statistics",
+  "map.label": "Map",
   "home.recent": "Recent trips",
   "home.history": "Show more",
   "home.user": "User",
@@ -162,9 +163,9 @@ export const en = {
 
   "disclosure.title": "How Rutsa uses your location",
   "disclosure.body":
-    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. A notification shows while it records. The route stays on this phone, encrypted, and is not sent anywhere.",
+    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. A notification shows while it records. The route stays on this phone, encrypted, and is not sent anywhere. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips.",
   "disclosure.body.ios":
-    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. The system shows a location indicator while it records. Rutsa keeps the route encrypted and does not send it anywhere; an encrypted backup of this iPhone may hold it.",
+    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. The system shows a location indicator while it records. Rutsa keeps the route encrypted and does not send it anywhere; an encrypted backup of this iPhone may hold it. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips.",
   "disclosure.continue": "Continue",
   "disclosure.decline": "Not now",
 

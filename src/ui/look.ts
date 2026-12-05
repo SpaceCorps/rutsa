@@ -1,4 +1,5 @@
 import { PixelRatio } from "react-native";
+import type { MapPalette } from "./view/map-style.ts";
 
 /**
  * The look of Rutsa in one place: the colours the palette of `@obop/ui-native` does not have (the
@@ -40,6 +41,59 @@ export const SHADOW = "#000000";
 export const DOT_NEW = "#ffd60a";
 export const DOT_ENDED = "#30d158";
 export const DOT_PAUSED = "#c7c7cc";
+
+/**
+ * The colours of the map (`view/map-style.ts`), in the dark: the ground near the screens' own dark,
+ * the roads lighter than the ground so they read first, motorways and trunk roads in a muted amber
+ * as on the maps people know, water a deep blue. The map the app shows while the app is dark.
+ */
+export const MAP_DARK: MapPalette = {
+  land: "#1c1c1e",
+  urban: "#222224",
+  park: "#1b3022",
+  wood: "#182a1e",
+  water: "#0e2638",
+  building: "#2a2a2d",
+  aeroway: "#28282b",
+  road: "#3a3a3d",
+  roadMajor: "#4b4b50",
+  highway: "#8a6d34",
+  highwayCasing: "#5a4622",
+  roadCasing: "#141416",
+  path: "#4a4a4e",
+  rail: "#47474b",
+  boundary: "#6e6e73",
+  label: "#e5e5ea",
+  roadLabel: "#aeaeb2",
+  waterLabel: "#6a9bc0",
+  labelHalo: "#1c1c1e",
+};
+
+/**
+ * The same map in the light, for the light theme of stage 2 (the choice in Profile): a pale
+ * ground, white streets with a grey edge, yellow motorways, light blue water and green parks.
+ */
+export const MAP_LIGHT: MapPalette = {
+  land: "#f5f4f1",
+  urban: "#eeedea",
+  park: "#cdeac0",
+  wood: "#bfe0b1",
+  water: "#aad3f2",
+  building: "#e3e1dd",
+  aeroway: "#e6e4e0",
+  road: "#ffffff",
+  roadMajor: "#ffffff",
+  highway: "#fcd977",
+  highwayCasing: "#e4b54d",
+  roadCasing: "#d6d3ce",
+  path: "#c9c6bf",
+  rail: "#b8b5b0",
+  boundary: "#9e9aa6",
+  label: "#3c4043",
+  roadLabel: "#5f6368",
+  waterLabel: "#3f78a8",
+  labelHalo: "#ffffff",
+};
 
 // The sizes, in dp.
 

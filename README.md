@@ -1,6 +1,6 @@
 # Rutsa
 
-A mileage log that runs on the phone alone: start, pause and stop a trip by hand, add one afterwards, and keep every trip encrypted on the phone, sent nowhere. React Native on Expo SDK 58, for Android and iOS. A prototype (phase 1); the product, its phases and what is built are in [docs/spec.md](docs/spec.md).
+A mileage log that runs on the phone alone: start, pause and stop a trip by hand, add one afterwards, and keep every trip encrypted on the phone, never sent; only the tiles of the map come from a server (OpenFreeMap, OpenStreetMap data). React Native on Expo SDK 58, for Android and iOS. A prototype (phase 1); the product, its phases and what is built are in [docs/spec.md](docs/spec.md).
 
 Rutsa began as an app of [obop](https://github.com/SpaceCorps/obop) (pull request 142 there) and uses two of its packages, `@obop/trip-core` (the distance rules) and `@obop/ui-native` (the theme and the components), unchanged.
 
