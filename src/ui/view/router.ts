@@ -23,6 +23,8 @@ export type Route =
    */
   | { name: "permissions"; next: "start" | "resume" | "restart" | "locate" }
   | { name: "trip"; id: string }
+  /** The route of a trip over the whole screen, from its card on the trip's screen (G3). */
+  | { name: "route"; id: string }
   /** A trip added by hand (D7). */
   | { name: "add" };
 

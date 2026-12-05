@@ -2,9 +2,17 @@ import { Camera, GeoJSONSource, Layer, Map, type CameraRef } from "@maplibre/map
 import type { Ref } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { t } from "../../../i18n/index.ts";
-import { MAP_DARK, MAP_ME, MAP_ME_RING, MAP_ROUTE } from "../../look.ts";
+import {
+  MAP_DARK,
+  MAP_END,
+  MAP_ME,
+  MAP_ME_RING,
+  MAP_PAUSE,
+  MAP_ROUTE,
+  MAP_START,
+} from "../../look.ts";
 import type { View } from "../../view/map-camera.ts";
-import type { LngLat, RouteLines } from "../../view/map-route.ts";
+import type { LngLat, RouteEnds, RouteLines } from "../../view/map-route.ts";
 import { mapStyle } from "../../view/map-style.ts";
 
 /**
@@ -22,12 +30,40 @@ const STYLE = mapStyle(MAP_DARK);
 /** The width of the route's line, in dp, as the line of a route in a navigation app. */
 export const ROUTE_WIDTH = 5;
 
+/** The radius of the start and the end of a route, with the white ring of the phone's dot. */
+export const END_RADIUS = 6;
+
+/** The width of a pause's dashed line, and its dashes (in widths). */
+export const PAUSE_WIDTH = 2;
+export const PAUSE_DASH = [2, 2];
+
 /** The radius of the phone's dot and of its white ring, in dp. */
 export const ME_RADIUS = 7;
 export const ME_RING = 2.5;
 
 /** The space round the attribution button: from the top right corner, under what lies over it. */
 const ATTRIBUTION_GAP = 8;
+
+/** A point as GeoJSON, for a source of MapLibre. */
+function point(at: LngLat, properties: Record<string, string> = {}) {
+  return {
+    type: "Feature" as const,
+    properties,
+    geometry: { type: "Point" as const, coordinates: [at[0], at[1]] },
+  };
+}
+
+/** The camera's first view, as MapLibre takes it: a place and a zoom, or a box with space round it. */
+function initialView(opening: View) {
+  if ("bounds" in opening) {
+    const p = opening.padding;
+    return {
+      bounds: [...opening.bounds] as [number, number, number, number],
+      padding: { top: p, right: p, bottom: p, left: p },
+    };
+  }
+  return { center: [opening.center[0], opening.center[1]] as [number, number], zoom: opening.zoom };
+}
 
 /** The space the map keeps at its edges for what lies over it. */
 export interface MapInset {
@@ -54,7 +90,10 @@ export interface MapInset {
 export function RutsaMap({
   opening,
   route,
+  ends = null,
+  pauses,
   position = null,
+  interactive = true,
   inset = { top: 0, bottom: 0 },
   cameraRef,
   onUserMove,
@@ -65,8 +104,17 @@ export function RutsaMap({
   opening: View;
   /** The lines of a route; none drawn without. */
   route?: RouteLines;
+  /** The start (green) and the end (red) of a route (G3). */
+  ends?: RouteEnds | null;
+  /** The pauses of a route, thin and dashed (G3). */
+  pauses?: RouteLines;
   /** The phone's position; no dot without. */
   position?: LngLat | null;
+  /**
+   * `false`: a picture that takes no gesture (the card of a trip's route, G3, on a screen that
+   * scrolls; a tap on it is the card's).
+   */
+  interactive?: boolean;
   inset?: MapInset;
   cameraRef?: Ref<MapCamera>;
   /** The driver moved the map with a finger (not a move of the camera by the app). */
@@ -85,6 +133,11 @@ export function RutsaMap({
       compass={false}
       scaleBar={false}
       touchPitch={false}
+      dragPan={interactive}
+      touchZoom={interactive}
+      doubleTapZoom={interactive}
+      doubleTapHoldZoom={interactive}
+      touchRotate={interactive}
       // On Android a TextureView, not the default SurfaceView: the sheet, the buttons and the banners
       // lie over the map, and over a SurfaceView Android drew part of a view with a shadow under it.
       androidView="texture"
@@ -97,8 +150,22 @@ export function RutsaMap({
     >
       <Camera
         {...(cameraRef === undefined ? {} : { ref: cameraRef })}
-        initialViewState={{ center: [opening.center[0], opening.center[1]], zoom: opening.zoom }}
+        initialViewState={initialView(opening)}
       />
+      {pauses === undefined ? null : (
+        <GeoJSONSource id="pauses" data={pauses}>
+          <Layer
+            id="pause-line"
+            type="line"
+            layout={{ "line-cap": "round" }}
+            paint={{
+              "line-color": MAP_PAUSE,
+              "line-width": PAUSE_WIDTH,
+              "line-dasharray": PAUSE_DASH,
+            }}
+          />
+        </GeoJSONSource>
+      )}
       {route === undefined ? null : (
         <GeoJSONSource id="route" data={route}>
           <Layer
@@ -109,15 +176,28 @@ export function RutsaMap({
           />
         </GeoJSONSource>
       )}
-      {position === null ? null : (
+      {ends === null ? null : (
         <GeoJSONSource
-          id="me"
+          id="ends"
           data={{
-            type: "Feature",
-            properties: {},
-            geometry: { type: "Point", coordinates: [position[0], position[1]] },
+            type: "FeatureCollection",
+            features: [point(ends.start, { end: "start" }), point(ends.end, { end: "end" })],
           }}
         >
+          <Layer
+            id="route-ends"
+            type="circle"
+            paint={{
+              "circle-radius": END_RADIUS,
+              "circle-color": ["match", ["get", "end"], "start", MAP_START, MAP_END],
+              "circle-stroke-width": ME_RING,
+              "circle-stroke-color": MAP_ME_RING,
+            }}
+          />
+        </GeoJSONSource>
+      )}
+      {position === null ? null : (
+        <GeoJSONSource id="me" data={point(position)}>
           <Layer
             id="me-dot"
             type="circle"

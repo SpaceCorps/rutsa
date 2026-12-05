@@ -63,3 +63,81 @@ export function lastPosition(points: readonly RoutePoint[]): LngLat | null {
   for (const point of points) if (newest === null || point.seq > newest.seq) newest = point;
   return newest === null ? null : [newest.lon, newest.lat];
 }
+
+/** The first and the last stored position of a route: its start and its end (G3). */
+export interface RouteEnds {
+  start: LngLat;
+  end: LngLat;
+}
+
+/** The start and the end of a route, or `null` without positions. */
+export function routeEnds(points: readonly RoutePoint[]): RouteEnds | null {
+  const ordered = inOrder(points);
+  const first = ordered[0];
+  const last = ordered[ordered.length - 1];
+  if (first === undefined || last === undefined) return null;
+  return { start: [first.lon, first.lat], end: [last.lon, last.lat] };
+}
+
+/**
+ * The pauses of a route as lines (G3): from the last position of each segment to the first of the
+ * next, where the recording went on. They show where the car stood or was moved, and count for
+ * nothing (the distance leaves them out, 14.2); the map draws them thin and dashed.
+ */
+export function pauseLinks(points: readonly RoutePoint[]): RouteLines {
+  const firstOf = new Map<number, RoutePoint>();
+  const lastOf = new Map<number, RoutePoint>();
+  for (const point of inOrder(points)) {
+    if (!firstOf.has(point.segment)) firstOf.set(point.segment, point);
+    lastOf.set(point.segment, point);
+  }
+  const segments = [...firstOf.keys()].sort((a, b) => a - b);
+  const features: RouteLines["features"] = [];
+  for (let i = 1; i < segments.length; i++) {
+    const from = lastOf.get(segments[i - 1]!)!;
+    const to = firstOf.get(segments[i]!)!;
+    features.push({
+      type: "Feature",
+      properties: { segment: segments[i]! },
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [from.lon, from.lat],
+          [to.lon, to.lat],
+        ],
+      },
+    });
+  }
+  return features.length === 0 ? NO_ROUTE : { type: "FeatureCollection", features };
+}
+
+/** A box round places: west, south, east, north, as MapLibre takes it. */
+export type Bounds = readonly [west: number, south: number, east: number, north: number];
+
+/**
+ * The least size of the box round a route, in degrees: a few hundred metres, so a route of one
+ * position, or of a car that stood, opens on its street and not on a single house.
+ */
+export const LEAST_SPAN = 0.004;
+
+/** The box round all positions of a route, at least `LEAST_SPAN` wide and high; `null` without any. */
+export function routeBounds(points: readonly RoutePoint[]): Bounds | null {
+  if (points.length === 0) return null;
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  for (const { lon, lat } of points) {
+    west = Math.min(west, lon);
+    east = Math.max(east, lon);
+    south = Math.min(south, lat);
+    north = Math.max(north, lat);
+  }
+  const widen = (low: number, high: number): [number, number] => {
+    const missing = LEAST_SPAN - (high - low);
+    return missing > 0 ? [low - missing / 2, high + missing / 2] : [low, high];
+  };
+  const [w, e] = widen(west, east);
+  const [s, n] = widen(south, north);
+  return [w, s, e, n];
+}

@@ -17,11 +17,11 @@ import type { Blocked } from "../record/RecordPanel.tsx";
 import { tOs } from "../system/os-text.ts";
 import {
   followAfter,
+  glideTo,
   lastRecordedTrip,
   LAST_PLACE_ZOOM,
   locateAction,
   openingView,
-  POSITION_ZOOM,
   positionSource,
   type Follow,
 } from "../view/map-camera.ts";
@@ -29,9 +29,6 @@ import { lastPosition, routeLines } from "../view/map-route.ts";
 import type { Warning } from "../view/recording-view.ts";
 import type { Nav } from "../view/router.ts";
 import { recentLine, recentTrips } from "../view/trips-list.ts";
-
-/** How long the map takes to glide to the phone, in milliseconds. */
-const GLIDE_MS = 600;
 
 /** The share of the screen an open sheet may take. */
 const SHEET_SHARE = 0.55;
@@ -131,7 +128,14 @@ export function Home({
   const lastPlace = useLastPlace(store, lastRecordedTrip(trips)?.id ?? null);
 
   const camera = useRef<MapCamera>(null);
-  const [follow, setFollow] = useState<Follow>("follow");
+  const [follow, setFollowState] = useState<Follow>("follow");
+  // The same, for the effect that follows the position: it reacts to a new position only, not to a
+  // change of the way of following, so Show my location glides once (`glideTo`).
+  const following = useRef<Follow>("follow");
+  const setFollow = (next: Follow) => {
+    following.current = next;
+    setFollowState(next);
+  };
   // How far the app has placed the camera itself: not yet, on the last place, or on the phone.
   const placed = useRef<"none" | "last" | "position">("none");
   // Where the map opens: what is known at the first draw (`initialViewState` is read once).
@@ -140,22 +144,20 @@ export function Home({
   // A trip that starts, or goes on after a pause: the map follows the car.
   const recordingId = recording ? (active?.id ?? null) : null;
   useEffect(() => {
-    if (recordingId !== null) setFollow(followAfter({ type: "trip" }));
+    if (recordingId === null) return;
+    following.current = "follow";
+    setFollowState(followAfter({ type: "trip" }));
   }, [recordingId]);
 
   // While it follows, the map glides to each new position; the first time it also comes close.
   const lon = position?.[0];
   const lat = position?.[1];
   useEffect(() => {
-    if (follow !== "follow" || lon === undefined || lat === undefined) return;
+    if (following.current !== "follow" || lon === undefined || lat === undefined) return;
     const first = placed.current !== "position";
     placed.current = "position";
-    camera.current?.easeTo({
-      center: [lon, lat],
-      ...(first ? { zoom: POSITION_ZOOM } : {}),
-      duration: GLIDE_MS,
-    });
-  }, [follow, lon, lat]);
+    camera.current?.easeTo(glideTo([lon, lat], first));
+  }, [lon, lat]);
 
   // No position yet: the map shows the last place of the last trip instead of Stockholm.
   const lastLon = lastPlace?.[0];
@@ -176,11 +178,7 @@ export function Home({
     }
     if (position === null) return;
     placed.current = "position";
-    camera.current?.easeTo({
-      center: [position[0], position[1]],
-      zoom: POSITION_ZOOM,
-      duration: GLIDE_MS,
-    });
+    camera.current?.easeTo(glideTo(position, true));
   };
 
   const shown =

@@ -21,11 +21,12 @@ vi.mock("@maplibre/maplibre-react-native", () => ({
   },
 }));
 
-const { RutsaMap, ROUTE_WIDTH } = await import("./RutsaMap.tsx");
+const { RutsaMap, ROUTE_WIDTH, PAUSE_WIDTH } = await import("./RutsaMap.tsx");
 const { Map, Camera, GeoJSONSource, Layer } = await import("@maplibre/maplibre-react-native");
-const { MAP_DARK, MAP_ME, MAP_ROUTE } = await import("../../look.ts");
+const { MAP_DARK, MAP_END, MAP_ME, MAP_PAUSE, MAP_ROUTE, MAP_START } =
+  await import("../../look.ts");
 const { mapStyle } = await import("../../view/map-style.ts");
-const { NO_ROUTE, routeLines } = await import("../../view/map-route.ts");
+const { NO_ROUTE, pauseLinks, routeLines } = await import("../../view/map-route.ts");
 const { t } = await import("../../../i18n/index.ts");
 
 /** Every element of a tree, depth first. */
@@ -147,5 +148,59 @@ describe("Rutsa's map", () => {
     expect(draw().map.accessibilityLabel).toBe(t("map.label"));
     expect(draw({ testID: "map" }).map.testID).toBe("map");
     expect(draw().map).not.toHaveProperty("testID");
+  });
+});
+
+describe("a trip's route on the map (G3)", () => {
+  test("a picture takes no gesture; a map takes them all by default", () => {
+    const still = draw({ interactive: false }).map;
+    for (const gesture of [
+      "dragPan",
+      "touchZoom",
+      "doubleTapZoom",
+      "doubleTapHoldZoom",
+      "touchRotate",
+    ]) {
+      expect(still[gesture], gesture).toBe(false);
+      expect(draw().map[gesture], gesture).toBe(true);
+    }
+  });
+
+  test("opens fitted to a box, with the same space at each side", () => {
+    const { camera } = draw({ opening: { bounds: [18, 59.3, 18.2, 59.4], padding: 36 } });
+    expect(camera.initialViewState).toEqual({
+      bounds: [18, 59.3, 18.2, 59.4],
+      padding: { top: 36, right: 36, bottom: 36, left: 36 },
+    });
+  });
+
+  test("draws its start green and its end red, and no ends without them", () => {
+    expect(draw().sources.find((s) => s.id === "ends")).toBeUndefined();
+    const { sources, layers } = draw({ ends: { start: [18, 59.3], end: [18.1, 59.4] } });
+    const ends = sources.find((s) => s.id === "ends")!.data as {
+      features: { properties: { end: string }; geometry: { coordinates: number[] } }[];
+    };
+    expect(ends.features.map((f) => [f.properties.end, f.geometry.coordinates])).toEqual([
+      ["start", [18, 59.3]],
+      ["end", [18.1, 59.4]],
+    ]);
+    const paint = layers.find((l) => l.id === "route-ends")!.paint as Props;
+    expect(paint["circle-color"]).toEqual(["match", ["get", "end"], "start", MAP_START, MAP_END]);
+  });
+
+  test("draws its pauses thin, dashed and grey, under the route", () => {
+    const pauses = pauseLinks([
+      { lat: 59.3, lon: 18, seq: 1, segment: 1 },
+      { lat: 59.31, lon: 18, seq: 2, segment: 2 },
+    ]);
+    const { sources, layers } = draw({ pauses, route: NO_ROUTE });
+    expect(sources.find((s) => s.id === "pauses")!.data).toBe(pauses);
+    const line = layers.find((l) => l.id === "pause-line")!;
+    expect(line.paint).toMatchObject({ "line-color": MAP_PAUSE, "line-width": PAUSE_WIDTH });
+    expect((line.paint as Props)["line-dasharray"]).toBeDefined();
+    expect(sources.map((s) => s.id).indexOf("pauses")).toBeLessThan(
+      sources.map((s) => s.id).indexOf("route"),
+    );
+    expect(MAP_ROUTE).not.toBe(MAP_PAUSE);
   });
 });

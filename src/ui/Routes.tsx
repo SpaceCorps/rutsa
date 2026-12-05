@@ -14,6 +14,7 @@ import { Home } from "./screens/Home.tsx";
 import { Permissions as PermissionsScreen } from "./screens/Permissions.tsx";
 import { Profile as ProfileScreen } from "./screens/Profile.tsx";
 import { TripDetail as TripDetailScreen } from "./screens/TripDetail.tsx";
+import { TripRoute as TripRouteScreen } from "./screens/TripRoute.tsx";
 import { Trips as TripsScreen } from "./screens/Trips.tsx";
 import { backPress, current, reduce, type Nav, type Route, type Tab } from "./view/router.ts";
 import { bannerShown, problemsOf, type Problem } from "./view/status.ts";
@@ -24,6 +25,7 @@ const AddTrip = memo(AddTripScreen);
 const Permissions = memo(PermissionsScreen);
 const Profile = memo(ProfileScreen);
 const TripDetail = memo(TripDetailScreen);
+const TripRoute = memo(TripRouteScreen);
 const Trips = memo(TripsScreen);
 
 // The problems the driver closed in the status banner: they stay closed until the next start of
@@ -125,6 +127,9 @@ export function Routes({
       break;
     case "trip":
       screen = <TripDetail store={store} nav={nav} id={route.id} />;
+      break;
+    case "route":
+      screen = <TripRoute store={store} nav={nav} id={route.id} />;
       break;
     case "add":
       screen = <AddTrip store={store} nav={nav} />;

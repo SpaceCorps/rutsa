@@ -70,3 +70,15 @@ describe("without location", () => {
     expect(names(stack)).toEqual(["home", "trip"]);
   });
 });
+
+describe("the route of a trip (G3)", () => {
+  test("opens over the trip's screen, and Back goes to the trip again", () => {
+    const home: Route = { name: "home" };
+    const trip: Route = { name: "trip", id: "t1" };
+    const route: Route = { name: "route", id: "t1" };
+    const stack = reduce(reduce([home], { type: "push", route: trip }), { type: "push", route });
+    expect(current(stack)).toEqual(route);
+    expect(backPress(stack, "map")).toBe("back");
+    expect(current(reduce(stack, { type: "back" }))).toEqual(trip);
+  });
+});

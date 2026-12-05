@@ -3,6 +3,11 @@ import type { Readiness } from "../../core/liveness.ts";
 import type { Trip } from "../../core/types.ts";
 import {
   DEFAULT_VIEW,
+  GLIDE_MS,
+  glideTo,
+  showsRoute,
+  TRIP_PADDING,
+  tripView,
   followAfter,
   lastRecordedTrip,
   locateAction,
@@ -103,5 +108,33 @@ describe("Show my location", () => {
     expect(locateAction("no_permission")).toBe("allow");
     expect(locateAction("services_off")).toBe("allow");
     expect(locateAction(null)).toBe("allow");
+  });
+});
+
+describe("the route of a trip on a map (G3)", () => {
+  test("only a recorded trip with a position shows one", () => {
+    expect(showsRoute({ source: "recorded" }, 5)).toBe(true);
+    expect(showsRoute({ source: "recorded" }, 0)).toBe(false);
+    expect(showsRoute({ source: "manual" }, 0)).toBe(false);
+  });
+
+  test("its view is the box round its positions, with space round it", () => {
+    const points = [
+      { lat: 59.3, lon: 18.0, seq: 1, segment: 1 },
+      { lat: 59.4, lon: 18.2, seq: 2, segment: 1 },
+    ];
+    expect(tripView(points)).toEqual({ bounds: [18.0, 59.3, 18.2, 59.4], padding: TRIP_PADDING });
+    expect(tripView([])).toBeNull();
+  });
+});
+
+describe("the glide to the phone's position", () => {
+  test("Show my location and the first find come close; following keeps the driver's zoom", () => {
+    expect(glideTo([18.07, 59.33], true)).toEqual({
+      center: [18.07, 59.33],
+      zoom: POSITION_ZOOM,
+      duration: GLIDE_MS,
+    });
+    expect(glideTo([18.07, 59.33], false)).toEqual({ center: [18.07, 59.33], duration: GLIDE_MS });
   });
 });

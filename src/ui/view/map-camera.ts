@@ -1,6 +1,6 @@
 import type { Readiness } from "../../core/liveness.ts";
 import type { Trip } from "../../core/types.ts";
-import type { LngLat } from "./map-route.ts";
+import { routeBounds, type Bounds, type LngLat, type RoutePoint } from "./map-route.ts";
 
 /**
  * How the map of the home screen moves (G2, docs/spec.md 15.4), as pure functions: whether it
@@ -35,17 +35,20 @@ export const LAST_PLACE_ZOOM = 13;
 /** Where the map opens when nothing is known: Stockholm, the city of the first country (BR-11). */
 export const DEFAULT_VIEW = { center: [18.0686, 59.3293] as LngLat, zoom: 11 };
 
-/** A place for the camera and how close it comes. */
-export interface View {
-  center: LngLat;
-  zoom: number;
-}
+/**
+ * Where the camera opens: a place and how close it comes, or a box it fits with some space round it
+ * (the route of a trip, G3).
+ */
+export type View = { center: LngLat; zoom: number } | { bounds: Bounds; padding: number };
 
 /**
  * Where the map should be before the driver touched it: the phone's position when it is known,
  * else the last place of the last trip, else Stockholm.
  */
-export function openingView(position: LngLat | null, lastPlace: LngLat | null): View {
+export function openingView(
+  position: LngLat | null,
+  lastPlace: LngLat | null,
+): { center: LngLat; zoom: number } {
   if (position !== null) return { center: position, zoom: POSITION_ZOOM };
   if (lastPlace !== null) return { center: lastPlace, zoom: LAST_PLACE_ZOOM };
   return DEFAULT_VIEW;
@@ -103,4 +106,42 @@ export function positionSource({
  */
 export function locateAction(readiness: Readiness | null): "follow" | "allow" {
   return readiness === "ready" || readiness === "approximate" ? "follow" : "allow";
+}
+
+/** The space round a route fitted into the map, in dp: its ends stay clear of the edges. */
+export const TRIP_PADDING = 36;
+
+/** The view of a trip's route (G3): the box round its positions; `null` without any. */
+export function tripView(points: readonly RoutePoint[]): View | null {
+  const bounds = routeBounds(points);
+  return bounds === null ? null : { bounds, padding: TRIP_PADDING };
+}
+
+/**
+ * Whether a trip's screen shows its route on a map (G3): a recorded trip with a stored position.
+ * A trip added by hand has none yet (places on the map come with G4 and I3).
+ */
+export function showsRoute(trip: Pick<Trip, "source">, positions: number): boolean {
+  return trip.source === "recorded" && positions > 0;
+}
+
+/** How long the map takes to glide to the phone, in milliseconds. */
+export const GLIDE_MS = 600;
+
+/**
+ * Where the camera glides to the phone's position: always to its place, and close
+ * (`POSITION_ZOOM`) when `zoomIn`: the first time the map finds the phone, and on Show my
+ * location, which brings the phone back into view whatever the driver had zoomed to. A new position
+ * while the map follows keeps the zoom the driver chose. One glide for each press: a second glide
+ * started at once cuts the first short (the zoom of Show my location was lost so, G3).
+ */
+export function glideTo(
+  position: LngLat,
+  zoomIn: boolean,
+): { center: [number, number]; zoom?: number; duration: number } {
+  return {
+    center: [position[0], position[1]],
+    ...(zoomIn ? { zoom: POSITION_ZOOM } : {}),
+    duration: GLIDE_MS,
+  };
 }

@@ -72,6 +72,15 @@ export const MAP_DARK: MapPalette = {
 /** The route of a trip on the map: the red of recording, which reads on both palettes. */
 export const MAP_ROUTE = RECORD_RED;
 
+/** The start of a route on the map: the green of a trip that ended. */
+export const MAP_START = DOT_ENDED;
+
+/** The end of a route on the map: the red of its line. */
+export const MAP_END = RECORD_RED;
+
+/** A pause of a route on the map, thin and dashed: it counts for nothing. */
+export const MAP_PAUSE = "#8e8e93";
+
 /** The phone's position on the map: the blue of iOS in the dark, as maps mark "you are here". */
 export const MAP_ME = "#0a84ff";
 
