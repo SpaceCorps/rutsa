@@ -173,11 +173,11 @@ importers:
         specifier: 11.5.1
         version: 11.5.1(@types/geojson@7946.0.16)(@types/react@19.3.0)(expo@58.0.16)(react-native@0.88.0(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       '@obop/trip-core':
-        specifier: github:SpaceCorps/obop#f4e46f54c2ac4ff3b9f147cf604fd235338f5c53&path:/web/packages/trip-core
-        version: https://codeload.github.com/SpaceCorps/obop/tar.gz/f4e46f54c2ac4ff3b9f147cf604fd235338f5c53#path:/web/packages/trip-core
+        specifier: https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-trip-core-0.2.3.tgz
+        version: https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-trip-core-0.2.3.tgz
       '@obop/ui-native':
-        specifier: github:SpaceCorps/obop#f4e46f54c2ac4ff3b9f147cf604fd235338f5c53&path:/web/packages/ui-native
-        version: https://codeload.github.com/SpaceCorps/obop/tar.gz/f4e46f54c2ac4ff3b9f147cf604fd235338f5c53#path:/web/packages/ui-native(react-native@0.88.0(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
+        specifier: https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-ui-native-0.2.3.tgz
+        version: https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-ui-native-0.2.3.tgz(react-native@0.88.0(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       '@react-native-community/datetimepicker':
         specifier: 9.2.1
         version: 9.2.1(expo@58.0.16)(react-native@0.88.0(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
@@ -1111,13 +1111,13 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@obop/trip-core@https://codeload.github.com/SpaceCorps/obop/tar.gz/f4e46f54c2ac4ff3b9f147cf604fd235338f5c53#path:/web/packages/trip-core':
-    resolution: {gitHosted: true, integrity: sha512-AgIGcUSn+MRFAynzFJ0Vjl7NYaW/rCYbBkfMlGYe77C9cn3yai2mKtybBp/KLqKLeP59XuzqhrJH/I7zWmE8RQ==, path: /web/packages/trip-core, tarball: https://codeload.github.com/SpaceCorps/obop/tar.gz/f4e46f54c2ac4ff3b9f147cf604fd235338f5c53}
-    version: 0.0.0
+  '@obop/trip-core@https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-trip-core-0.2.3.tgz':
+    resolution: {integrity: sha512-0Qo7/ySkyTDfy0YgKDGOlIvC28nUAZn78TDDF/AAFbxJN6lB8JzB5l3OaWtDxdHT8o7JZF+AkjLNAmo9vp48MQ==, tarball: https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-trip-core-0.2.3.tgz}
+    version: 0.2.3
 
-  '@obop/ui-native@https://codeload.github.com/SpaceCorps/obop/tar.gz/f4e46f54c2ac4ff3b9f147cf604fd235338f5c53#path:/web/packages/ui-native':
-    resolution: {gitHosted: true, integrity: sha512-AgIGcUSn+MRFAynzFJ0Vjl7NYaW/rCYbBkfMlGYe77C9cn3yai2mKtybBp/KLqKLeP59XuzqhrJH/I7zWmE8RQ==, path: /web/packages/ui-native, tarball: https://codeload.github.com/SpaceCorps/obop/tar.gz/f4e46f54c2ac4ff3b9f147cf604fd235338f5c53}
-    version: 0.0.0
+  '@obop/ui-native@https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-ui-native-0.2.3.tgz':
+    resolution: {integrity: sha512-kSuWxfYiACyB7JTCjpxUa7TGaELMuiJ/t2EzDLpqBlkIcvq29s78k9pX4a6v8jLAxTGdNh+/WbVgPEUNOQytTw==, tarball: https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-ui-native-0.2.3.tgz}
+    version: 0.2.3
     peerDependencies:
       react: '*'
       react-native: '*'
@@ -4761,9 +4761,9 @@ snapshots:
   '@noxcturnal/noxcturnal-win32-x64-msvc@0.1.8':
     optional: true
 
-  '@obop/trip-core@https://codeload.github.com/SpaceCorps/obop/tar.gz/f4e46f54c2ac4ff3b9f147cf604fd235338f5c53#path:/web/packages/trip-core': {}
+  '@obop/trip-core@https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-trip-core-0.2.3.tgz': {}
 
-  '@obop/ui-native@https://codeload.github.com/SpaceCorps/obop/tar.gz/f4e46f54c2ac4ff3b9f147cf604fd235338f5c53#path:/web/packages/ui-native(react-native@0.88.0(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
+  '@obop/ui-native@https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-ui-native-0.2.3.tgz(react-native@0.88.0(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2)
