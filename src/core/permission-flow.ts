@@ -93,3 +93,44 @@ export function waitsForFix(step: Step): boolean {
 export function stepOnReturn(access: LocationAccess): Step | "begin" {
   return access === "granted" ? "begin" : stepAfterAccess(access);
 }
+
+/**
+ * The way to the phone's position on the map (G2b, Show my location without location allowed):
+ * the same explanation and the same steps as the way to a recording, with three differences. An
+ * approximate permission is enough to show where the phone is; there is no note about the
+ * notifications and no guide about keeping the app running, which are for a recording; and when
+ * location is allowed and switched on, the way ends (`done`): back to the map, which shows the
+ * position. `servicesOn` is whether location is switched on for the whole phone: Android reads the
+ * permission granted with it off, so it is asked apart.
+ */
+export type LocateStep = Step | "done";
+
+/** Whether the map can show the phone's position with this access. */
+function canLocate(access: LocationAccess): boolean {
+  return access === "granted" || access === "approximate";
+}
+
+/** The step after an answer about the location permission, on the way to the position. */
+export function locateAfterAccess(access: LocationAccess, servicesOn: boolean): LocateStep {
+  if (canLocate(access)) return servicesOn ? "done" : "services";
+  if (access === "services_off") return "services";
+  return access === "ask" ? "denied" : "blocked";
+}
+
+/**
+ * The first step of Show my location: the explanation until it has been read, or while the
+ * permission was never asked (its button shows the system dialog); else as `locateAfterAccess`.
+ */
+export function locateFirstStep(
+  accepted: boolean,
+  access: LocationAccess,
+  servicesOn: boolean,
+): LocateStep {
+  if (!accepted || access === "ask") return "disclosure";
+  return locateAfterAccess(access, servicesOn);
+}
+
+/** The step when the driver comes back from the settings on the way to the position: no dialog. */
+export function locateOnReturn(access: LocationAccess, servicesOn: boolean): LocateStep {
+  return locateAfterAccess(access, servicesOn);
+}

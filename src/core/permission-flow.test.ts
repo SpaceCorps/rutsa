@@ -2,6 +2,9 @@ import { describe, expect, test } from "vite-plus/test";
 import type { LocationAccess } from "./permission-flow.ts";
 import {
   firstStep,
+  locateAfterAccess,
+  locateFirstStep,
+  locateOnReturn,
   notificationsStep,
   stepAfterAccess,
   stepAfterRefusal,
@@ -98,5 +101,51 @@ describe("coming back from the settings", () => {
     expect(stepOnReturn("approximate")).toBe("approximate");
     expect(stepOnReturn("services_off")).toBe("services");
     expect(stepOnReturn("ask")).toBe("denied");
+  });
+});
+
+describe("the way to the position on the map (Show my location)", () => {
+  test("the explanation comes first until it has been read, whatever the access", () => {
+    for (const access of ALL)
+      expect(locateFirstStep(false, access, true), access).toBe("disclosure");
+  });
+
+  test("a permission never asked shows the explanation again, whose button asks", () => {
+    expect(locateFirstStep(true, "ask", true)).toBe("disclosure");
+  });
+
+  test("allowed, precise or approximate, with location on: back to the map at once", () => {
+    expect(locateFirstStep(true, "granted", true)).toBe("done");
+    // An approximate position shows where the phone is, though it cannot record a trip.
+    expect(locateFirstStep(true, "approximate", true)).toBe("done");
+  });
+
+  test("allowed but location off for the whole phone (as Android reads it): the settings of location", () => {
+    expect(locateFirstStep(true, "granted", false)).toBe("services");
+    expect(locateFirstStep(true, "approximate", false)).toBe("services");
+    expect(locateFirstStep(true, "services_off", false)).toBe("services");
+  });
+
+  test("refused, once or for good: the way on for each", () => {
+    expect(locateAfterAccess("ask", true)).toBe("denied");
+    expect(locateAfterAccess("blocked", true)).toBe("blocked");
+    expect(locateFirstStep(true, "blocked", true)).toBe("blocked");
+  });
+
+  test("after the system dialog: allowed ends the way, refused shows what stands in it", () => {
+    expect(locateAfterAccess("granted", true)).toBe("done");
+    expect(locateAfterAccess("approximate", true)).toBe("done");
+    expect(locateAfterAccess("ask", true)).toBe("denied");
+  });
+
+  test("back from the settings: allowed now ends the way without another tap", () => {
+    expect(locateOnReturn("granted", true)).toBe("done");
+    expect(locateOnReturn("blocked", true)).toBe("blocked");
+    expect(locateOnReturn("granted", false)).toBe("services");
+  });
+
+  test("the way to a recording is unchanged: approximate is not enough there", () => {
+    expect(stepAfterAccess("approximate")).toBe("approximate");
+    expect(firstStep(true, "approximate")).toBe("approximate");
   });
 });

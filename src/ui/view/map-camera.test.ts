@@ -5,6 +5,7 @@ import {
   DEFAULT_VIEW,
   followAfter,
   lastRecordedTrip,
+  locateAction,
   LAST_PLACE_ZOOM,
   openingView,
   POSITION_ZOOM,
@@ -89,5 +90,18 @@ describe("where the phone's position comes from", () => {
     for (const readiness of ["no_permission", "services_off", null] as const) {
       expect(positionSource({ ...base, readiness }), String(readiness)).toBe("none");
     }
+  });
+});
+
+describe("Show my location", () => {
+  test("with location allowed and on, the map follows the phone", () => {
+    expect(locateAction("ready")).toBe("follow");
+    expect(locateAction("approximate")).toBe("follow");
+  });
+
+  test("otherwise it leads to the way to allow it", () => {
+    expect(locateAction("no_permission")).toBe("allow");
+    expect(locateAction("services_off")).toBe("allow");
+    expect(locateAction(null)).toBe("allow");
   });
 });

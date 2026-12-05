@@ -165,9 +165,9 @@ export const en = {
 
   "disclosure.title": "How Rutsa uses your location",
   "disclosure.body":
-    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. A notification shows while it records. The route stays on this phone, encrypted, and is not sent anywhere. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips.",
+    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. While the map is on the screen, it also shows where you are; that position is not kept. A notification shows while it records. The route stays on this phone, encrypted, and is not sent anywhere. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips.",
   "disclosure.body.ios":
-    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. The system shows a location indicator while it records. Rutsa keeps the route encrypted and does not send it anywhere; an encrypted backup of this iPhone may hold it. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips.",
+    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. While the map is on the screen, it also shows where you are; that position is not kept. The system shows a location indicator while it records. Rutsa keeps the route encrypted and does not send it anywhere; an encrypted backup of this iPhone may hold it. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips.",
   "disclosure.continue": "Continue",
   "disclosure.decline": "Not now",
 
@@ -185,6 +185,16 @@ export const en = {
     "Switch location on in the settings or the quick settings of the phone. When you come back, the trip starts.",
   "permission.services.message.ios":
     "Switch on Location Services in the Settings app, under Privacy & Security. When you come back, the trip starts.",
+  // On the way to the position on the map (G2b): the same steps, said for the map, not a trip.
+  "permission.denied.title.locate": "Location is needed to show where you are",
+  "permission.denied.message.locate":
+    "Without your location the map cannot show where you are. Press Continue to be asked again.",
+  "permission.blocked.message.locate":
+    "Open the settings of the app and allow location. When you come back, the map shows where you are.",
+  "permission.services.message.locate":
+    "Switch location on in the settings or the quick settings of the phone. When you come back, the map shows where you are.",
+  "permission.services.message.locate.ios":
+    "Switch on Location Services in the Settings app, under Privacy & Security. When you come back, the map shows where you are.",
   "permission.settings": "Open settings",
   "permission.notifications.title": "Notifications are off",
   "permission.notifications.message":

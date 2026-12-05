@@ -17,10 +17,11 @@ export type Route =
    * Why location is needed and what to do about it (D2). `next` is what the driver was doing:
    * when they come back from the settings with location allowed, it goes on without another tap
    * (US-18 AC5): `start` a new trip, `resume` the paused one, or `restart` the recording of the
-   * open trip after the check of C5 found that the phone could not record. (Not called `then`: an
-   * object with `then` is taken for a promise by `await`.)
+   * open trip after the check of C5 found that the phone could not record; `locate` is Show my
+   * location on the map (G2b), which only goes back to the map once location is allowed. (Not
+   * called `then`: an object with `then` is taken for a promise by `await`.)
    */
-  | { name: "permissions"; next: "start" | "resume" | "restart" }
+  | { name: "permissions"; next: "start" | "resume" | "restart" | "locate" }
   | { name: "trip"; id: string }
   /** A trip added by hand (D7). */
   | { name: "add" };

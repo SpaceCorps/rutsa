@@ -47,13 +47,15 @@ export function Routes({
   store: TripRepository;
   recoveredStaleFile: boolean;
 }) {
-  const [stack, dispatch] = useReducer(reduce, [{ name: "home" }] as Route[]);
   const [tab, setTab] = useState<Tab>("map");
   // A tab is drawn once it was shown, and then kept, so coming back to it finds it as it was.
   const [opened, setOpened] = useState<ReadonlySet<Tab>>(() => new Set<Tab>(["map"]));
   const { active } = useTrips(store);
   const check = useRecordingCheck();
-  const status = usePhoneStatus();
+  const [stack, dispatch] = useReducer(reduce, [{ name: "home" }] as Route[]);
+  // Read again on every change of the screen: back from the permissions, a position allowed
+  // there shows at once (G2b).
+  const status = usePhoneStatus(current(stack).name);
   const insets = useInsets();
   const [, setClosings] = useState(0);
   // The switcher with the record widget: every screen keeps room at its bottom as high as it is.

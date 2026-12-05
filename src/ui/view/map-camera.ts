@@ -95,3 +95,12 @@ export function positionSource({
   // An approximate position is enough to show where the phone is, not to record a trip.
   return readiness === "ready" || readiness === "approximate" ? "watch" : "none";
 }
+
+/**
+ * What Show my location does (G2b): with location allowed and on, the map follows the phone;
+ * otherwise (not allowed, switched off, or not known yet) it leads to the way to allow it
+ * (`permissions` with `locate`), which comes back to the map once it is.
+ */
+export function locateAction(readiness: Readiness | null): "follow" | "allow" {
+  return readiness === "ready" || readiness === "approximate" ? "follow" : "allow";
+}

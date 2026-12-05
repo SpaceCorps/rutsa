@@ -85,9 +85,26 @@ describe("the catalogue", () => {
         /sees your IP address and the area on the screen, never your trips/,
       );
     }
+    // Since G2 the map shows the position outside a trip too; the explanation says so (G2b).
+    for (const system of ["android", "ios"] as const) {
+      expect(tOn(system, "disclosure.body"), system).toContain(
+        "While the map is on the screen, it also shows where you are; that position is not kept.",
+      );
+    }
     // The backup of the iPhone is named on iOS only.
     expect(tOn("ios", "disclosure.body")).toContain("backup");
     expect(tOn("android", "disclosure.body")).not.toContain("backup");
+  });
+
+  test("the steps on the way to the position on the map speak of the map, never of a trip", () => {
+    const locate = entries.filter(
+      ([key]) => key.startsWith("permission.") && key.includes(".locate"),
+    );
+    expect(locate.length).toBeGreaterThanOrEqual(5);
+    for (const [key, text] of locate) {
+      expect(text, key).not.toMatch(/trip/i);
+      expect(text, key).toMatch(/where you are/);
+    }
   });
 
   test("a key with plural forms has both forms, and each form shows the count", () => {

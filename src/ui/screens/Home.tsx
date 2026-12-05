@@ -19,6 +19,7 @@ import {
   followAfter,
   lastRecordedTrip,
   LAST_PLACE_ZOOM,
+  locateAction,
   openingView,
   POSITION_ZOOM,
   positionSource,
@@ -165,8 +166,14 @@ export function Home({
     camera.current?.jumpTo({ center: [lastLon, lastLat], zoom: LAST_PLACE_ZOOM });
   }, [lastLon, lastLat]);
 
+  // Show my location: follow the phone, or first the way to allow location, which comes back here
+  // (G2b); the map then follows the position as soon as it comes.
   const locate = () => {
     setFollow(followAfter({ type: "locate" }));
+    if (locateAction(readiness) === "allow") {
+      nav.push({ name: "permissions", next: "locate" });
+      return;
+    }
     if (position === null) return;
     placed.current = "position";
     camera.current?.easeTo({
@@ -255,19 +262,17 @@ export function Home({
         ) : null}
       </View>
 
-      {position === null ? null : (
-        <View
-          style={{ position: "absolute", right: insets.right + theme.space[3], bottom: overSheet }}
-        >
-          <MapButton
-            icon="locate"
-            label={t("map.locate")}
-            active={follow === "follow"}
-            onPress={locate}
-            testID="locate"
-          />
-        </View>
-      )}
+      <View
+        style={{ position: "absolute", right: insets.right + theme.space[3], bottom: overSheet }}
+      >
+        <MapButton
+          icon="locate"
+          label={t("map.locate")}
+          active={follow === "follow" && position !== null}
+          onPress={locate}
+          testID="locate"
+        />
+      </View>
 
       <MapSheet
         today={formatKm(sum.todayM, LANGUAGE)}
