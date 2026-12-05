@@ -22,8 +22,8 @@
     "simulator:route": "node scripts/simulator/route.mjs"
   },
   "dependencies": {
-    "@obop/trip-core": "github:SpaceCorps/obop#f4e46f54c2ac4ff3b9f147cf604fd235338f5c53&path:/web/packages/trip-core",
-    "@obop/ui-native": "github:SpaceCorps/obop#f4e46f54c2ac4ff3b9f147cf604fd235338f5c53&path:/web/packages/ui-native",
+    "@obop/trip-core": "https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-trip-core-0.2.3.tgz",
+    "@obop/ui-native": "https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-ui-native-0.2.3.tgz",
     "@react-native-community/datetimepicker": "9.2.1",
     "expo": "58.0.16",
     "expo-crypto": "58.0.7",
