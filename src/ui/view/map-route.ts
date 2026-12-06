@@ -15,6 +15,8 @@ export interface RoutePoint {
   seq: number;
   /** The segment it belongs to; a pause starts the next. */
   segment: number;
+  /** When it was taken, in ms; the label of a route's ends shows it (G4). */
+  t?: number;
 }
 
 /** The lines of a route, as GeoJSON: one LineString per segment that has two positions or more. */
@@ -140,4 +142,16 @@ export function routeBounds(points: readonly RoutePoint[]): Bounds | null {
   const [w, e] = widen(west, east);
   const [s, n] = widen(south, north);
   return [w, s, e, n];
+}
+
+/** When a route began and ended: the times of its first and its last position, when known (G4). */
+export function routeTimes(points: readonly RoutePoint[]): {
+  start: number | null;
+  end: number | null;
+} {
+  const ordered = inOrder(points);
+  return {
+    start: ordered[0]?.t ?? null,
+    end: ordered[ordered.length - 1]?.t ?? null,
+  };
 }

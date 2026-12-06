@@ -1,5 +1,12 @@
-import { Camera, GeoJSONSource, Layer, Map, type CameraRef } from "@maplibre/maplibre-react-native";
-import type { Ref } from "react";
+import {
+  Camera,
+  GeoJSONSource,
+  Layer,
+  Map,
+  ViewAnnotation,
+  type CameraRef,
+} from "@maplibre/maplibre-react-native";
+import type { ReactElement, Ref } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { t } from "../../../i18n/index.ts";
 import {
@@ -8,12 +15,14 @@ import {
   MAP_ME,
   MAP_ME_RING,
   MAP_PAUSE,
+  MAP_PLACE,
   MAP_ROUTE,
   MAP_START,
 } from "../../look.ts";
 import type { View } from "../../view/map-camera.ts";
+import type { End, PlaceFeatures } from "../../view/map-places.ts";
 import type { LngLat, RouteEnds, RouteLines } from "../../view/map-route.ts";
-import { mapStyle } from "../../view/map-style.ts";
+import { MAP_FONTS, mapStyle } from "../../view/map-style.ts";
 
 /**
  * The map's camera, for the screen that moves it (`easeTo`, `jumpTo`): MapLibre's own, named here
@@ -36,6 +45,10 @@ export const END_RADIUS = 6;
 /** The width of a pause's dashed line, and its dashes (in widths). */
 export const PAUSE_WIDTH = 2;
 export const PAUSE_DASH = [2, 2];
+
+/** The radius of a saved place's dot, and the size of its name. */
+export const PLACE_RADIUS = 5;
+export const PLACE_LABEL_SIZE = 12;
 
 /** The radius of the phone's dot and of its white ring, in dp. */
 export const ME_RADIUS = 7;
@@ -95,8 +108,14 @@ export function RutsaMap({
   position = null,
   interactive = true,
   inset = { top: 0, bottom: 0 },
+  places,
+  annotation = null,
   cameraRef,
   onUserMove,
+  onLongPress,
+  onPress,
+  onPlacePress,
+  onEndPress,
   style,
   testID,
 }: {
@@ -116,9 +135,24 @@ export function RutsaMap({
    */
   interactive?: boolean;
   inset?: MapInset;
+  /** The saved places, a dot and the name of each (G4). */
+  places?: PlaceFeatures;
+  /**
+   * Something drawn at a place of the map, over everything (G4): the pin of a long press with its
+   * buttons, or the words over a route's end. Its bottom middle stands on the place.
+   */
+  annotation?: { at: LngLat; content: ReactElement } | null;
   cameraRef?: Ref<MapCamera>;
   /** The driver moved the map with a finger (not a move of the camera by the app). */
   onUserMove?: () => void;
+  /** A long press on the map, where (G4). */
+  onLongPress?: (at: LngLat) => void;
+  /** A tap on the map where nothing of its own is (G4: it closes what a tap opened). */
+  onPress?: () => void;
+  /** A tap on a saved place, by its id (G4). */
+  onPlacePress?: (id: string) => void;
+  /** A tap on the start or the end of a route (G4). */
+  onEndPress?: (end: End) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
@@ -145,6 +179,11 @@ export function RutsaMap({
       onRegionWillChange={(event) => {
         if (event.nativeEvent.userInteraction) onUserMove?.();
       }}
+      onLongPress={(event) => {
+        const [lon, lat] = event.nativeEvent.lngLat;
+        onLongPress?.([lon, lat]);
+      }}
+      onPress={() => onPress?.()}
       accessibilityLabel={t("map.label")}
       {...(testID === undefined ? {} : { testID })}
     >
@@ -152,6 +191,45 @@ export function RutsaMap({
         {...(cameraRef === undefined ? {} : { ref: cameraRef })}
         initialViewState={initialView(opening)}
       />
+      {/* The saved places under the route, so a start or an end at a place is seen and tapped. */}
+      {places === undefined ? null : (
+        <GeoJSONSource
+          id="places"
+          data={places}
+          onPress={(event) => {
+            event.stopPropagation();
+            const id = event.nativeEvent.features[0]?.properties?.id;
+            if (typeof id === "string") onPlacePress?.(id);
+          }}
+        >
+          <Layer
+            id="place-dot"
+            type="circle"
+            paint={{
+              "circle-radius": PLACE_RADIUS,
+              "circle-color": MAP_PLACE,
+              "circle-stroke-width": ME_RING,
+              "circle-stroke-color": MAP_ME_RING,
+            }}
+          />
+          <Layer
+            id="place-name"
+            type="symbol"
+            layout={{
+              "text-field": ["get", "name"],
+              "text-font": [...MAP_FONTS.bold],
+              "text-size": PLACE_LABEL_SIZE,
+              "text-offset": [0, 1.2],
+              "text-anchor": "top",
+            }}
+            paint={{
+              "text-color": MAP_PLACE,
+              "text-halo-color": MAP_DARK.labelHalo,
+              "text-halo-width": 1.4,
+            }}
+          />
+        </GeoJSONSource>
+      )}
       {pauses === undefined ? null : (
         <GeoJSONSource id="pauses" data={pauses}>
           <Layer
@@ -179,6 +257,12 @@ export function RutsaMap({
       {ends === null ? null : (
         <GeoJSONSource
           id="ends"
+          onPress={(event) => {
+            // The end, not the map under it: the tap does not reach the map's onPress.
+            event.stopPropagation();
+            const end = event.nativeEvent.features[0]?.properties?.end;
+            if (end === "start" || end === "end") onEndPress?.(end);
+          }}
           data={{
             type: "FeatureCollection",
             features: [point(ends.start, { end: "start" }), point(ends.end, { end: "end" })],
@@ -209,6 +293,15 @@ export function RutsaMap({
             }}
           />
         </GeoJSONSource>
+      )}
+      {annotation === null ? null : (
+        <ViewAnnotation
+          id="annotation"
+          lngLat={[annotation.at[0], annotation.at[1]]}
+          anchor="bottom"
+        >
+          {annotation.content}
+        </ViewAnnotation>
       )}
     </Map>
   );

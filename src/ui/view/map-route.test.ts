@@ -7,6 +7,7 @@ import {
   routeBounds,
   routeEnds,
   routeLines,
+  routeTimes,
   type RoutePoint,
 } from "./map-route.ts";
 
@@ -127,5 +128,21 @@ describe("the box round a route (G3)", () => {
     expect(box[3] - box[1]).toBeCloseTo(LEAST_SPAN, 9);
     expect((box[0] + box[2]) / 2).toBeCloseTo(18.0, 9);
     expect((box[1] + box[3]) / 2).toBeCloseTo(59.3, 9);
+  });
+});
+
+describe("when a route began and ended (G4)", () => {
+  test("the times of its first and its last stored position", () => {
+    const points = [
+      { ...at(2, 1), t: 2000 },
+      { ...at(1, 1), t: 1000 },
+      { ...at(3, 2), t: 3000 },
+    ];
+    expect(routeTimes(points)).toEqual({ start: 1000, end: 3000 });
+  });
+
+  test("none without positions or without times", () => {
+    expect(routeTimes([])).toEqual({ start: null, end: null });
+    expect(routeTimes([at(1, 1)])).toEqual({ start: null, end: null });
   });
 });

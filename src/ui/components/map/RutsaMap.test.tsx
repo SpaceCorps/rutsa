@@ -19,14 +19,19 @@ vi.mock("@maplibre/maplibre-react-native", () => ({
   Layer: function Layer() {
     return null;
   },
+  ViewAnnotation: function ViewAnnotation() {
+    return null;
+  },
 }));
 
 const { RutsaMap, ROUTE_WIDTH, PAUSE_WIDTH } = await import("./RutsaMap.tsx");
-const { Map, Camera, GeoJSONSource, Layer } = await import("@maplibre/maplibre-react-native");
+const { Map, Camera, GeoJSONSource, Layer, ViewAnnotation } =
+  await import("@maplibre/maplibre-react-native");
 const { MAP_DARK, MAP_END, MAP_ME, MAP_PAUSE, MAP_ROUTE, MAP_START } =
   await import("../../look.ts");
 const { mapStyle } = await import("../../view/map-style.ts");
 const { NO_ROUTE, pauseLinks, routeLines } = await import("../../view/map-route.ts");
+const { placeFeatures } = await import("../../view/map-places.ts");
 const { t } = await import("../../../i18n/index.ts");
 
 /** Every element of a tree, depth first. */
@@ -202,5 +207,106 @@ describe("a trip's route on the map (G3)", () => {
       sources.map((s) => s.id).indexOf("route"),
     );
     expect(MAP_ROUTE).not.toBe(MAP_PAUSE);
+  });
+});
+
+/** A press on a source of the map, as MapLibre sends it, with the stopping of its bubbling seen. */
+function pressOn(properties: Record<string, unknown>) {
+  const stopped = { yes: false };
+  return {
+    stopped,
+    event: {
+      stopPropagation: () => {
+        stopped.yes = true;
+      },
+      nativeEvent: { features: [{ properties }] },
+    },
+  };
+}
+
+describe("saved places and presses on the map (G4)", () => {
+  const office = { id: "p1", name: "Office", lat: 59.3, lon: 18, createdAt: 0 };
+
+  test("draws each place as a dot with its name", () => {
+    const places = placeFeatures([office]);
+    const { sources, layers } = draw({ places });
+    expect(sources.find((s) => s.id === "places")!.data).toBe(places);
+    expect(layers.find((l) => l.id === "place-dot")!.type).toBe("circle");
+    const name = layers.find((l) => l.id === "place-name")!;
+    expect(name.type).toBe("symbol");
+    expect((name.layout as Props)["text-field"]).toEqual(["get", "name"]);
+    expect(draw().sources.find((s) => s.id === "places")).toBeUndefined();
+  });
+
+  test("a long press says where, longitude first", () => {
+    const at: unknown[] = [];
+    const { map } = draw({ onLongPress: (lngLat) => at.push(lngLat) });
+    (map.onLongPress as (e: unknown) => void)({ nativeEvent: { lngLat: [18.07, 59.33] } });
+    expect(at).toEqual([[18.07, 59.33]]);
+  });
+
+  test("a tap on the map where nothing is says so", () => {
+    let taps = 0;
+    const { map } = draw({ onPress: () => (taps += 1) });
+    (map.onPress as () => void)();
+    expect(taps).toBe(1);
+  });
+
+  test("a tap on a place says which, and does not reach the map", () => {
+    const ids: string[] = [];
+    const { sources } = draw({
+      places: placeFeatures([office]),
+      onPlacePress: (id) => ids.push(id),
+    });
+    const press = pressOn({ id: "p1", name: "Office" });
+    (sources.find((s) => s.id === "places")!.onPress as (e: unknown) => void)(press.event);
+    expect(ids).toEqual(["p1"]);
+    expect(press.stopped.yes).toBe(true);
+  });
+
+  test("a tap on a route's end says which end, and does not reach the map", () => {
+    const tapped: string[] = [];
+    const { sources } = draw({
+      ends: { start: [18, 59.3], end: [18.1, 59.4] },
+      onEndPress: (end) => tapped.push(end),
+    });
+    const onPress = sources.find((s) => s.id === "ends")!.onPress as (e: unknown) => void;
+    const start = pressOn({ end: "start" });
+    onPress(start.event);
+    onPress(pressOn({ end: "end" }).event);
+    expect(tapped).toEqual(["start", "end"]);
+    expect(start.stopped.yes).toBe(true);
+  });
+
+  test("draws what stands at a place over the map, its bottom on the place", () => {
+    const content = <input data-testid="bubble" />;
+    const tree = elements(
+      RutsaMap({
+        opening: { center: [18, 59.3], zoom: 11 },
+        annotation: { at: [18.07, 59.33], content },
+      }),
+    );
+    const annotation = tree.find((e) => e.type === ViewAnnotation)!.props as Props;
+    expect(annotation.lngLat).toEqual([18.07, 59.33]);
+    expect(annotation.anchor).toBe("bottom");
+    expect(annotation.children).toBe(content);
+    expect(
+      elements(RutsaMap({ opening: { center: [18, 59.3], zoom: 11 } })).some(
+        (e) => e.type === ViewAnnotation,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("the order of what the map draws (G4)", () => {
+  test("the saved places lie under the route and its ends, the phone over everything", () => {
+    const { sources } = draw({
+      places: placeFeatures([{ id: "p1", name: "Home", lat: 59.3, lon: 18, createdAt: 0 }]),
+      pauses: NO_ROUTE,
+      route: NO_ROUTE,
+      ends: { start: [18, 59.3], end: [18.1, 59.4] },
+      position: [18, 59.3],
+    });
+    expect(sources.map((s) => s.id)).toEqual(["places", "pauses", "route", "ends", "me"]);
   });
 });

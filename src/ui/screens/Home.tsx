@@ -1,6 +1,13 @@
 import { Banner, Text, useInsets, useTheme, type BannerTone } from "@obop/ui-native";
 import { useEffect, useRef, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { Alert, useWindowDimensions, View } from "react-native";
+import { PlaceNameInvalid, PlaceNameTaken, type Place } from "../../core/places.ts";
+import { deletePlace, savePlace } from "../../native/actions.ts";
+import { MapBubble } from "../components/MapBubble.tsx";
+import { PickedCard } from "../components/PickedCard.tsx";
+import { PlaceNamer } from "../components/PlaceNamer.tsx";
+import { usePlaces } from "../hooks/places.ts";
+import { placeFeatures } from "../view/map-places.ts";
 import type { Readiness } from "../../core/liveness.ts";
 import { formatKm, phoneTimeZone, totals } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
@@ -25,7 +32,7 @@ import {
   positionSource,
   type Follow,
 } from "../view/map-camera.ts";
-import { lastPosition, routeLines } from "../view/map-route.ts";
+import { lastPosition, routeLines, type LngLat } from "../view/map-route.ts";
 import type { Warning } from "../view/recording-view.ts";
 import type { Nav } from "../view/router.ts";
 import { recentLine, recentTrips } from "../view/trips-list.ts";
@@ -127,6 +134,93 @@ export function Home({
   const position = source === "trip" ? lastPosition(route) : source === "watch" ? watched : null;
   const lastPlace = useLastPlace(store, lastRecordedTrip(trips)?.id ?? null);
 
+  // The saved places (G4): what a long press or a tap on one picked, and the name being typed.
+  const places = usePlaces();
+  const [picked, setPicked] = useState<
+    { kind: "pin"; at: LngLat } | { kind: "place"; place: Place } | null
+  >(null);
+  const [naming, setNaming] = useState<LngLat | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const closePicked = () => {
+    setPicked(null);
+    setNaming(null);
+    setNameError(null);
+  };
+
+  const save = (name: string) => {
+    if (naming === null) return;
+    setSaving(true);
+    setNameError(null);
+    savePlace(name, naming[1], naming[0]).then(
+      () => {
+        setSaving(false);
+        closePicked();
+      },
+      (e: unknown) => {
+        setSaving(false);
+        setNameError(
+          e instanceof PlaceNameTaken
+            ? t("place.name.taken", { name: e.taken })
+            : e instanceof PlaceNameInvalid
+              ? t(e.problem === "empty" ? "place.name.empty" : "place.name.long")
+              : t("place.save.failed"),
+        );
+      },
+    );
+  };
+
+  const confirmDelete = (place: Place) => {
+    Alert.alert(t("place.delete.title"), t("place.delete.message"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("common.delete"),
+        style: "destructive",
+        onPress: () => {
+          closePicked();
+          void deletePlace(place.id).catch(() => undefined);
+        },
+      },
+    ]);
+  };
+
+  // On the map, at the place: the pin, with the name of a saved place over it. Its buttons are in
+  // a card over the bottom of the map (`PickedCard`): MapLibre gives no tap to what it draws at a
+  // place on Android.
+  const annotation =
+    picked === null
+      ? null
+      : picked.kind === "pin"
+        ? { at: picked.at, content: <MapBubble testID="pin" /> }
+        : {
+            at: [picked.place.lon, picked.place.lat] as LngLat,
+            content: <MapBubble title={picked.place.name} testID="place" />,
+          };
+  const pickedCard =
+    picked === null || naming !== null ? null : picked.kind === "pin" ? (
+      <PickedCard
+        title={t("place.pin")}
+        actions={[
+          { label: t("place.save"), onPress: () => setNaming(picked.at), testID: "pin-save" },
+        ]}
+        testID="picked-pin"
+      />
+    ) : (
+      <PickedCard
+        title={picked.place.name}
+        actions={[
+          {
+            label: t("place.delete"),
+            onPress: () => confirmDelete(picked.place),
+            danger: true,
+            testID: "place-delete",
+          },
+        ]}
+        testID="picked-place"
+      />
+    );
+
   const camera = useRef<MapCamera>(null);
   const [follow, setFollowState] = useState<Follow>("follow");
   // The same, for the effect that follows the position: it reacts to a new position only, not to a
@@ -209,6 +303,18 @@ export function Home({
         inset={{ top, bottom: overSheet }}
         cameraRef={camera}
         onUserMove={() => setFollow(followAfter({ type: "gesture" }))}
+        places={placeFeatures(places)}
+        annotation={annotation}
+        onLongPress={(at) => {
+          setNaming(null);
+          setNameError(null);
+          setPicked({ kind: "pin", at });
+        }}
+        onPress={closePicked}
+        onPlacePress={(id) => {
+          const place = places.find((p) => p.id === id);
+          if (place !== undefined) setPicked({ kind: "place", place });
+        }}
         testID="map"
       />
 
@@ -245,6 +351,9 @@ export function Home({
             testID={`warning-${warning?.kind ?? ""}`}
           />
         ) : null}
+        {naming === null ? null : (
+          <PlaceNamer error={nameError} busy={saving} onSave={save} onCancel={closePicked} />
+        )}
         {warning?.kind === "signal" ? (
           <View
             style={{
@@ -260,8 +369,27 @@ export function Home({
         ) : null}
       </View>
 
+      {pickedCard === null ? null : (
+        <View
+          style={{
+            position: "absolute",
+            left: insets.left + theme.space[3],
+            right: insets.right + theme.space[3],
+            bottom: overSheet,
+          }}
+        >
+          {pickedCard}
+        </View>
+      )}
+
+      {/* Show my location rests while a card of the map stands where it is. */}
       <View
-        style={{ position: "absolute", right: insets.right + theme.space[3], bottom: overSheet }}
+        style={{
+          position: "absolute",
+          right: insets.right + theme.space[3],
+          bottom: overSheet,
+          display: pickedCard === null ? "flex" : "none",
+        }}
       >
         <MapButton
           icon="locate"

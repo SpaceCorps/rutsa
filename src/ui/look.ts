@@ -81,6 +81,9 @@ export const MAP_END = RECORD_RED;
 /** A pause of a route on the map, thin and dashed: it counts for nothing. */
 export const MAP_PAUSE = "#8e8e93";
 
+/** A saved place on the map, its dot and its name: the purple of iOS in the dark (G4). */
+export const MAP_PLACE = "#bf5af2";
+
 /** The phone's position on the map: the blue of iOS in the dark, as maps mark "you are here". */
 export const MAP_ME = "#0a84ff";
 
