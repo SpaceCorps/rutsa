@@ -19,10 +19,13 @@ export interface BubbleAction {
  */
 export function PickedCard({
   title,
+  subtitle = null,
   rows,
   testID,
 }: {
   title: string;
+  /** Under the title: the address of a pin or a search result (G5), `null` for none. */
+  subtitle?: string | null;
   /** The buttons, row by row: From here and To here side by side, Save or Delete place under them. */
   rows: readonly (readonly BubbleAction[])[];
   testID?: string;
@@ -45,9 +48,16 @@ export function PickedCard({
       }}
       testID={testID}
     >
-      <Text variant="title" numberOfLines={1}>
-        {title}
-      </Text>
+      <View style={{ gap: theme.space[1] }}>
+        <Text variant="title" numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle === null ? null : (
+          <Text tone="muted" numberOfLines={2} testID="picked-address">
+            {subtitle}
+          </Text>
+        )}
+      </View>
       {rows.map((row, i) => (
         <View key={i} style={{ flexDirection: "row", gap: theme.space[3] }}>
           {row.map((action) => (

@@ -100,6 +100,30 @@ describe("taking a point away", () => {
   });
 });
 
+describe("names of points picked from a search or an address (G5)", () => {
+  test("a point is called by the name it was picked with", () => {
+    const plan = pick(pick(NO_PLAN, "from", A), "to", C, "Drottninggatan 53");
+    expect(planText(plan, [], WORDS)).toBe(
+      `From: Point on map → To: Drottninggatan 53 · ${WORDS.km(planMeters(plan)!)}`,
+    );
+    expect(stopTitle(plan, { kind: "to" }, [], WORDS)).toBe("To: Drottninggatan 53");
+    expect(endNames(plan, [])).toEqual({ from: null, to: "Drottninggatan 53" });
+  });
+
+  test("a saved place at the point names it first", () => {
+    const plan = pick(NO_PLAN, "from", A, "Kungsgatan 1");
+    expect(planText(plan, [office], WORDS)).toBe("From: Office → To: ?");
+  });
+
+  test("a name follows its point onto the way, and a point without one has none", () => {
+    const plan = markNext(markNext(markNext(NO_PLAN, A), B, "Kulturhuset"), C);
+    expect(stopTitle(plan, { kind: "via", index: 0 }, [], WORDS)).toBe("Via: Kulturhuset");
+    expect(stopTitle(plan, { kind: "to" }, [], WORDS)).toBe("To: Point on map");
+    // Picked without names, a route has none.
+    expect(pick(NO_PLAN, "from", A)).toEqual({ from: A, via: [], to: null });
+  });
+});
+
 describe("the bar and a point's card", () => {
   test("say the saved place's name, else a point on the map, and the km with both ends", () => {
     expect(planText(pick(NO_PLAN, "from", A), [office], WORDS)).toBe("From: Office → To: ?");

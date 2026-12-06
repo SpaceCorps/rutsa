@@ -1,12 +1,16 @@
 import { Banner, Text, useInsets, useTheme, type BannerTone } from "@obop/ui-native";
-import { useEffect, useRef, useState } from "react";
-import { Alert, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Keyboard, useWindowDimensions, View } from "react-native";
+import { addressLine } from "../../core/geocode.ts";
 import { PlaceNameInvalid, PlaceNameTaken, type Place } from "../../core/places.ts";
 import { deletePlace, savePlace } from "../../native/actions.ts";
 import { MapBubble } from "../components/MapBubble.tsx";
 import { PickedCard } from "../components/PickedCard.tsx";
 import { PlaceNamer } from "../components/PlaceNamer.tsx";
 import { PlanBar } from "../components/PlanBar.tsx";
+import { SearchBar, SearchPanel } from "../components/SearchPanel.tsx";
+import { useAddress, useSearch } from "../hooks/geocode.ts";
+import { searchNote, searchRows, type SearchRow } from "../view/search-view.ts";
 import {
   NO_PLAN,
   pick,
@@ -56,6 +60,9 @@ import { recentLine, recentTrips } from "../view/trips-list.ts";
 
 /** The share of the screen an open sheet may take. */
 const SHEET_SHARE = 0.55;
+
+/** How close the map comes to what a search found (G5): its street and the houses round it. */
+const FOUND_ZOOM = 16;
 
 /**
  * The space kept round a marked route when the camera fits it (G4b), in dp, past the map's own
@@ -160,13 +167,14 @@ export function Home({
   // The saved places (G4): what a long press or a tap on one picked, and the name being typed.
   const places = usePlaces();
   const [picked, setPicked] = useState<
-    | { kind: "pin"; at: LngLat }
+    // A pin of a long press, or of a search result with its name and address (G5).
+    | { kind: "pin"; at: LngLat; found?: { name: string; address: string | null } }
     | { kind: "place"; place: Place }
     | { kind: "stop"; stop: StopRef }
     | null
   >(null);
-  // The place being named, to be saved.
-  const [naming, setNaming] = useState<LngLat | null>(null);
+  // The place being named, to be saved, with the name its field starts with.
+  const [naming, setNaming] = useState<{ at: LngLat; initial: string } | null>(null);
   // From here and To here (G4b): the route marked for the next trip, kept while the app runs.
   const [plan, setPlan] = useState<Plan>(NO_PLAN);
   const planWords: PlanWords = {
@@ -186,15 +194,37 @@ export function Home({
     setNameError(null);
   };
 
-  // A point picked as an end (G4b), named or not: the line is drawn as soon as both are there.
-  const pickEnd = (end: PlanEnd, at: LngLat) => {
-    setPlan(pick(plan, end, at));
+  // A point picked as an end (G4b), named or not: the line is drawn as soon as both are there. A
+  // search result or a pin's address gives it a name (G5).
+  const pickEnd = (end: PlanEnd, at: LngLat, name?: string) => {
+    setPlan(pick(plan, end, at, name));
     closePicked();
   };
 
+  // The address of a pin of a long press, asked for at once (G5); a search result has its own.
+  const pinAt = picked?.kind === "pin" && picked.found === undefined ? picked.at : null;
+  const address = useAddress(pinAt === null ? null : { lat: pinAt[1], lon: pinAt[0] });
+  const found =
+    picked?.kind !== "pin"
+      ? null
+      : (picked.found ??
+        (address.status === "done" && address.result !== null
+          ? { name: address.result.name, address: address.result.address }
+          : null));
+  const pinSubtitle =
+    picked?.kind !== "pin"
+      ? null
+      : picked.found !== undefined
+        ? picked.found.address
+        : address.status === "loading"
+          ? t("place.address.loading")
+          : found === null
+            ? null
+            : addressLine(found);
+
   const save = (name: string) => {
     if (naming === null) return;
-    const at = naming;
+    const { at } = naming;
     setSaving(true);
     setNameError(null);
     savePlace(name, at[1], at[0]).then(
@@ -268,13 +298,15 @@ export function Home({
       />
     ) : picked.kind === "pin" ? (
       <PickedCard
-        title={t("place.pin")}
+        title={picked.found?.name ?? t("place.pin")}
+        subtitle={pinSubtitle}
         rows={[
-          ends((end) => pickEnd(end, picked.at)),
+          ends((end) => pickEnd(end, picked.at, found?.name)),
           [
             {
               label: t("place.save"),
-              onPress: () => setNaming(picked.at),
+              // A search result's name is offered; a pin is named by the driver.
+              onPress: () => setNaming({ at: picked.at, initial: picked.found?.name ?? "" }),
               testID: "pin-save",
             },
           ],
@@ -300,6 +332,29 @@ export function Home({
     );
 
   const camera = useRef<MapCamera>(null);
+
+  // The search of the map (G5): open or folded, what is typed, and the middle of the map, near
+  // which it looks.
+  const [searching, setSearching] = useState(false);
+  const [typed, setTyped] = useState("");
+  const middle = useRef<LngLat | null>(null);
+  const near = () =>
+    middle.current === null ? null : { lat: middle.current[1], lon: middle.current[0] };
+  const search = useSearch(typed, near);
+  const searchWords = {
+    saved: t("search.saved"),
+    km: (metres: number) => formatKm(metres, LANGUAGE),
+    searching: t("search.searching"),
+    offline: t("search.offline"),
+    failed: t("search.failed"),
+    nothing: t("search.nothing"),
+  };
+  const rows = searching ? searchRows(typed, places, search, near(), searchWords) : [];
+  const closeSearch = useCallback(() => {
+    Keyboard.dismiss();
+    setSearching(false);
+    setTyped("");
+  }, []);
   const [follow, setFollowState] = useState<Follow>("follow");
   // The same, for the effect that follows the position: it reacts to a new position only, not to a
   // change of the way of following, so Show my location glides once (`glideTo`).
@@ -341,6 +396,26 @@ export function Home({
     camera.current?.fitBounds([...bounds], { padding: PLAN_ROOM, duration: GLIDE_MS });
   }, [plan]);
 
+  // A row of the search picked: the map flies there and its card opens, as for a long press or a
+  // tap on a place; it stops following the phone until Show my location.
+  const pickRow = (row: SearchRow) => {
+    closeSearch();
+    setNaming(null);
+    setNameError(null);
+    const at: LngLat =
+      row.kind === "place"
+        ? [row.place.lon, row.place.lat]
+        : [row.result.at.lon, row.result.at.lat];
+    setPicked(
+      row.kind === "place"
+        ? { kind: "place", place: row.place }
+        : { kind: "pin", at, found: { name: row.result.name, address: row.result.address } },
+    );
+    following.current = "free";
+    setFollowState("free");
+    camera.current?.easeTo({ center: [at[0], at[1]], zoom: FOUND_ZOOM, duration: GLIDE_MS });
+  };
+
   // No position yet: the map shows the last place of the last trip instead of Stockholm.
   const lastLon = lastPlace?.[0];
   const lastLat = lastPlace?.[1];
@@ -377,6 +452,8 @@ export function Home({
   // What lies over the map: the banners from its top, the sheet from above the switcher (the
   // bottom inset of the tabs holds the switcher's room, `Routes.tsx`).
   const top = insets.top + theme.space[2];
+  // The middle of the map and its attribution stay under the search bar.
+  const underBar = top + MAP_BUTTON + theme.space[2];
   const sheetBottom = insets.bottom;
   const overSheet = sheetBottom + SHEET_FOLDED + theme.space[3];
   const openHeight = Math.min(
@@ -391,9 +468,12 @@ export function Home({
         opening={opening}
         route={routeLines(route)}
         position={position}
-        inset={{ top, bottom: overSheet }}
+        inset={{ top: underBar, bottom: overSheet }}
         cameraRef={camera}
         onUserMove={() => setFollow(followAfter({ type: "gesture" }))}
+        onCameraChange={(center) => {
+          middle.current = center;
+        }}
         places={placeFeatures(places)}
         plan={planFeatures(plan)}
         planDim={Boolean(active)}
@@ -449,6 +529,7 @@ export function Home({
             testID={`warning-${warning?.kind ?? ""}`}
           />
         ) : null}
+        <SearchBar onOpen={() => setSearching(true)} />
         {planShown(plan) ? (
           <PlanBar
             text={planText(plan, places, planWords)}
@@ -460,7 +541,13 @@ export function Home({
           />
         ) : null}
         {naming === null ? null : (
-          <PlaceNamer error={nameError} busy={saving} onSave={save} onCancel={closePicked} />
+          <PlaceNamer
+            initial={naming.initial}
+            error={nameError}
+            busy={saving}
+            onSave={save}
+            onCancel={closePicked}
+          />
         )}
         {warning?.kind === "signal" ? (
           <View
@@ -524,6 +611,21 @@ export function Home({
         bottom={sheetBottom}
         openHeight={openHeight}
       />
+
+      {/* The search over everything of the map, the keyboard up (G5). */}
+      {searching ? (
+        <SearchPanel
+          typed={typed}
+          onType={setTyped}
+          rows={rows}
+          note={searchNote(search, rows, searchWords)}
+          onPick={pickRow}
+          onClose={closeSearch}
+          top={top}
+          bottom={insets.bottom}
+          side={{ left: insets.left + theme.space[3], right: insets.right + theme.space[3] }}
+        />
+      ) : null}
     </Screen>
   );
 }

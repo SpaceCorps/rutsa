@@ -150,6 +150,15 @@ describe("Rutsa's map", () => {
     expect(moves).toEqual(["finger"]);
   });
 
+  test("says where its middle is when it comes to rest (G5)", () => {
+    const centers: unknown[] = [];
+    const { map } = draw({ onCameraChange: (center) => centers.push(center) });
+    (map.onRegionDidChange as (e: unknown) => void)({
+      nativeEvent: { center: [18.07, 59.33], userInteraction: true },
+    });
+    expect(centers).toEqual([[18.07, 59.33]]);
+  });
+
   test("is named for TalkBack and VoiceOver, and passes its test id on", () => {
     expect(draw().map.accessibilityLabel).toBe(t("map.label"));
     expect(draw({ testID: "map" }).map.testID).toBe("map");

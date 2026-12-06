@@ -11,11 +11,14 @@ import { GROUP_INSET, GROUP_RADIUS, SHADOW } from "../look.ts";
  * from the answer of the store (`error`).
  */
 export function PlaceNamer({
+  initial = "",
   error,
   busy,
   onSave,
   onCancel,
 }: {
+  /** The name the field starts with: a search result's (G5); empty for a pin. */
+  initial?: string;
   /** Why the name was not taken, under the field; `null` while there is nothing to say. */
   error: string | null;
   /** Saving: the buttons wait. */
@@ -24,7 +27,7 @@ export function PlaceNamer({
   onCancel: () => void;
 }) {
   const theme = useTheme();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initial);
   return (
     <View
       style={{

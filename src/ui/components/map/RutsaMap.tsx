@@ -121,6 +121,7 @@ export function RutsaMap({
   planDim = false,
   cameraRef,
   onUserMove,
+  onCameraChange,
   onLongPress,
   onPress,
   onPlacePress,
@@ -159,6 +160,8 @@ export function RutsaMap({
   cameraRef?: Ref<MapCamera>;
   /** The driver moved the map with a finger (not a move of the camera by the app). */
   onUserMove?: () => void;
+  /** The map came to rest, where its middle is (G5: a search looks near it). */
+  onCameraChange?: (center: LngLat) => void;
   /** A long press on the map, where (G4). */
   onLongPress?: (at: LngLat) => void;
   /**
@@ -197,6 +200,10 @@ export function RutsaMap({
       contentInset={{ top: inset.top, bottom: inset.bottom, left: 0, right: 0 }}
       onRegionWillChange={(event) => {
         if (event.nativeEvent.userInteraction) onUserMove?.();
+      }}
+      onRegionDidChange={(event) => {
+        const [lon, lat] = event.nativeEvent.center;
+        onCameraChange?.([lon, lat]);
       }}
       onLongPress={(event) => {
         const [lon, lat] = event.nativeEvent.lngLat;

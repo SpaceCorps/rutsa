@@ -14,6 +14,16 @@ export interface Plan {
   /** The points on the way, in the order the line goes through them. */
   via: readonly LngLat[];
   to: LngLat | null;
+  /**
+   * The names points were picked with (G5): a search result's name, or the street and number of a
+   * pin's address, by the point (`keyOf`). A saved place at a point names it before these.
+   */
+  names?: Readonly<Record<string, string>>;
+}
+
+/** The key of a point among the names of a route: its place to about 10 cm. */
+export function keyOf(at: LngLat): string {
+  return `${at[0].toFixed(6)},${at[1].toFixed(6)}`;
 }
 
 /** Nothing picked: no line and no bar over the map. */
@@ -26,12 +36,14 @@ export type PlanEnd = "from" | "to";
 export type StopRef = { kind: "from" } | { kind: "to" } | { kind: "via"; index: number };
 
 /**
- * The route after picking `at` for `end`. A second From replaces the first; a new To keeps the
- * old one as the last point on the way.
+ * The route after picking `at` for `end`, by `name` when it has one (G5). A second From replaces
+ * the first; a new To keeps the old one as the last point on the way.
  */
-export function pick(plan: Plan, end: PlanEnd, at: LngLat): Plan {
-  if (end === "from") return { ...plan, from: at };
-  return { ...plan, via: plan.to === null ? plan.via : [...plan.via, plan.to], to: at };
+export function pick(plan: Plan, end: PlanEnd, at: LngLat, name?: string): Plan {
+  const named =
+    name === undefined ? plan : { ...plan, names: { ...plan.names, [keyOf(at)]: name } };
+  if (end === "from") return { ...named, from: at };
+  return { ...named, via: plan.to === null ? plan.via : [...plan.via, plan.to], to: at };
 }
 
 /**
@@ -72,6 +84,14 @@ export function stopName(at: LngLat, places: readonly Place[]): string | null {
   return nearestPlace(places, latLon(at))?.name ?? null;
 }
 
+/**
+ * What a point of the route is called: the saved place at it, else the name it was picked with
+ * (G5: a search result, a pin's address), else `null` ("Point on map").
+ */
+export function nameOf(plan: Plan, at: LngLat, places: readonly Place[]): string | null {
+  return stopName(at, places) ?? plan.names?.[keyOf(at)] ?? null;
+}
+
 /** The words of the bar and of a point's card. */
 export interface PlanWords {
   from: string;
@@ -87,7 +107,7 @@ export interface PlanWords {
 /** The words of the bar: "From: Office → To: Point on map · 2.1 km". */
 export function planText(plan: Plan, places: readonly Place[], words: PlanWords): string {
   const name = (at: LngLat | null) =>
-    at === null ? words.missing : (stopName(at, places) ?? words.point);
+    at === null ? words.missing : (nameOf(plan, at, places) ?? words.point);
   const ends = `${words.from}: ${name(plan.from)} → ${words.to}: ${name(plan.to)}`;
   const metres = planMeters(plan);
   return metres === null ? ends : `${ends} · ${words.km(metres)}`;
@@ -106,7 +126,7 @@ export function stopTitle(
   words: PlanWords,
 ): string {
   const at = stopAt(plan, stop);
-  const name = at === null ? words.missing : (stopName(at, places) ?? words.point);
+  const name = at === null ? words.missing : (nameOf(plan, at, places) ?? words.point);
   return `${words[stop.kind]}: ${name}`;
 }
 
@@ -180,8 +200,8 @@ export function startAway(plan: Plan, tripStart: LngLat | null): number | null {
  * The next point of a route marked with taps (G4c, Manual add): the first is From, each after it
  * the new To, and the To before it a point on the way.
  */
-export function markNext(plan: Plan, at: LngLat): Plan {
-  return pick(plan, plan.from === null ? "from" : "to", at);
+export function markNext(plan: Plan, at: LngLat, name?: string): Plan {
+  return pick(plan, plan.from === null ? "from" : "to", at, name);
 }
 
 /** Undo: the route without its last point (To, then the points on the way, then From). */
@@ -224,8 +244,8 @@ export function endNames(
   places: readonly Place[],
 ): { from: string | null; to: string | null } {
   return {
-    from: plan.from === null ? null : stopName(plan.from, places),
-    to: plan.to === null ? null : stopName(plan.to, places),
+    from: plan.from === null ? null : nameOf(plan, plan.from, places),
+    to: plan.to === null ? null : nameOf(plan, plan.to, places),
   };
 }
 
