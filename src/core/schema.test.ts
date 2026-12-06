@@ -23,7 +23,7 @@ describe("migrate", () => {
     expect(await schemaVersion(db)).toBe(0);
     expect(await migrate(db)).toEqual({ from: 0, to: SCHEMA_VERSION });
     expect(await schemaVersion(db)).toBe(SCHEMA_VERSION);
-    expect(await tables(db)).toEqual(["meta", "point", "segment", "trip"]);
+    expect(await tables(db)).toEqual(["meta", "place", "point", "segment", "trip"]);
   });
 
   test("a file that is up to date is left as it is, with its trips", async () => {

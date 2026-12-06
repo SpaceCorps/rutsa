@@ -208,6 +208,25 @@ export const MIGRATIONS: readonly Migration[] = [
       await tx.exec("CREATE UNIQUE INDEX trip_number ON trip (number) WHERE number IS NOT NULL");
     },
   },
+  {
+    version: 8,
+    description: "saved places",
+    up: async (tx) => {
+      // The places the driver saved on the map (G4, docs/spec.md 15.4): a name and where it is. A
+      // name is held once whatever its capitals ("Office" and "office" are one place), so a trip's
+      // From and To can be matched to a place later. In the same encrypted file as the trips.
+      await tx.exec(`
+        CREATE TABLE place (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80 AND name = trim(name)),
+          lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+          lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+          created_at INTEGER NOT NULL
+        ) STRICT
+      `);
+      await tx.exec("CREATE UNIQUE INDEX place_name ON place (name COLLATE NOCASE)");
+    },
+  },
 ];
 
 /** The version of the tables this build works with. */

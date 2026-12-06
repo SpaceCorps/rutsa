@@ -13,7 +13,9 @@ import { Group } from "../components/Group.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { TripNameInput } from "../components/TripNameInput.tsx";
 import { useNow } from "../hooks/phone.ts";
-import { useProgress, useTrips } from "../hooks/trips.ts";
+import { useProgress, useRoute, useTrips } from "../hooks/trips.ts";
+import { RouteCard } from "../components/RouteCard.tsx";
+import { showsRoute } from "../view/map-camera.ts";
 import type { Nav } from "../view/router.ts";
 import { tripName, typedName } from "../view/trip-label.ts";
 import { tripDate, tripTimes } from "../view/trip-view.ts";
@@ -51,6 +53,8 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
     trip?.source === "recorded" ? trip.id : null,
     trip?.state ?? null,
   );
+  // Its positions, for its route on a map (G3): read as its count is, growing while it records.
+  const points = useRoute(store, trip?.source === "recorded" ? trip.id : null, trip?.state ?? null);
   const now = useNow(open ? 1000 : 60_000);
   const words = useWords();
   const [saveFailed, setSaveFailed] = useState(false);
@@ -224,6 +228,11 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
 
       {/* The rest comes in under the card, which stays in place. */}
       <Animated.View style={{ opacity: fade, gap: theme.space[4] }}>
+        {/* Its route on a map, a tap opens it over the whole screen (G3). */}
+        {showsRoute(trip, points.length) ? (
+          <RouteCard points={points} onOpen={() => nav.push({ name: "route", id: trip.id })} />
+        ) : null}
+
         {deleteFailed ? (
           <Banner tone="danger" title={t("trip.delete.failed")} testID="trip-delete-failed" />
         ) : null}

@@ -2,7 +2,7 @@
  * The screens of the stack, as data. The app has four routes, so the state is a small stack in
  * `ui/Routes.tsx` and not a navigation library: fewer native modules, fewer versions to pin. At the
  * bottom of the stack (`home`) are the three tabs of the switcher (`Tab`): History, Profile and
- * Record, the home screen where a trip is recorded (D4); a trip's screen, Manual add and the
+ * Map, the home screen (D4, a map since G2); a trip's screen, Manual add and the
  * permissions are pushed over them, without the switcher.
  *
  * Location is a route and never a gate (BR-36, US-18): without location access the trips and the
@@ -17,11 +17,14 @@ export type Route =
    * Why location is needed and what to do about it (D2). `next` is what the driver was doing:
    * when they come back from the settings with location allowed, it goes on without another tap
    * (US-18 AC5): `start` a new trip, `resume` the paused one, or `restart` the recording of the
-   * open trip after the check of C5 found that the phone could not record. (Not called `then`: an
-   * object with `then` is taken for a promise by `await`.)
+   * open trip after the check of C5 found that the phone could not record; `locate` is Show my
+   * location on the map (G2b), which only goes back to the map once location is allowed. (Not
+   * called `then`: an object with `then` is taken for a promise by `await`.)
    */
-  | { name: "permissions"; next: "start" | "resume" | "restart" }
+  | { name: "permissions"; next: "start" | "resume" | "restart" | "locate" }
   | { name: "trip"; id: string }
+  /** The route of a trip over the whole screen, from its card on the trip's screen (G3). */
+  | { name: "route"; id: string }
   /** A trip added by hand (D7). */
   | { name: "add" };
 
@@ -37,9 +40,9 @@ export interface Nav {
   tab: (tab: Tab) => void;
 }
 
-/** The tabs of the switcher at the bottom, in its order; Record, in the middle, is the home screen. */
-export type Tab = "history" | "record" | "profile";
-export const TABS: readonly Tab[] = ["history", "record", "profile"];
+/** The tabs of the switcher at the bottom, in its order; Map, in the middle, is the home screen. */
+export type Tab = "history" | "map" | "profile";
+export const TABS: readonly Tab[] = ["history", "map", "profile"];
 
 export type NavAction = { type: "push" | "replace"; route: Route } | { type: "back" | "home" };
 
@@ -74,10 +77,9 @@ export function canGoBack(stack: readonly Route[]): boolean {
 
 /**
  * What the back button of Android does: one screen back while one is pushed over the tabs; on
- * Profile or History it goes to Record; on Record the press is left to the system, which leaves
- * the app.
+ * Profile or History it goes to Map; on Map the press is left to the system, which leaves the app.
  */
-export function backPress(stack: readonly Route[], tab: Tab): "back" | "record" | "leave" {
+export function backPress(stack: readonly Route[], tab: Tab): "back" | "map" | "leave" {
   if (canGoBack(stack)) return "back";
-  return tab === "record" ? "leave" : "record";
+  return tab === "map" ? "leave" : "map";
 }

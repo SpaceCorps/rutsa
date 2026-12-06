@@ -22,6 +22,7 @@
     "simulator:route": "node scripts/simulator/route.mjs"
   },
   "dependencies": {
+    "@maplibre/maplibre-react-native": "11.5.1",
     "@obop/trip-core": "https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-trip-core-0.2.3.tgz",
     "@obop/ui-native": "https://github.com/SpaceCorps/obop/releases/download/v0.2.3/obop-ui-native-0.2.3.tgz",
     "@react-native-community/datetimepicker": "9.2.1",
@@ -39,6 +40,8 @@
     "react-native-safe-area-context": "5.10.1"
   },
   "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "26.4.4",
+    "@types/geojson": "7946.0.16",
     "@types/node": "26.6.5",
     "@types/react": "19.3.0",
     "typescript": "6.0.3",

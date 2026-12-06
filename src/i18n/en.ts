@@ -50,7 +50,23 @@ export const en = {
   "home.stop.message": "The trip ends here and is saved on this phone.",
   "home.pause": "Pause",
   "home.resume": "Resume",
-  "home.statistics": "Statistics",
+  "map.label": "Map",
+  "place.pin": "Dropped pin",
+  "place.save": "Save place",
+  "place.delete": "Delete place",
+  "place.delete.title": "Delete this place?",
+  "place.delete.message": "Trips keep their From and To.",
+  "place.name.title": "Name this place",
+  "place.name.placeholder": "Office, Home, a client",
+  "place.name.empty": "Give the place a name.",
+  "place.name.long": "The name is too long.",
+  "place.name.taken": "A place is called {name} already.",
+  "place.save.failed": "The place could not be saved. Try again.",
+  "route.start": "Start",
+  "route.end": "End",
+  "map.locate": "Show my location",
+  "map.sheet.open": "Shows the trips of today and yesterday",
+  "map.sheet.fold": "Hides the trips of today and yesterday",
   "home.recent": "Recent trips",
   "home.history": "Show more",
   "home.user": "User",
@@ -61,7 +77,7 @@ export const en = {
   "history.search": "Search",
   "tabs.profile": "Profile",
   "tabs.history": "History",
-  "tabs.record": "Record",
+  "tabs.map": "Map",
   "profile.later": "Your profile and the settings come here later.",
   "home.add": "Add trip",
 
@@ -75,6 +91,9 @@ export const en = {
   "trip.date": "Date",
   "trip.time": "Time",
   "trip.time.open": "{start}–now",
+  "trip.route": "Route",
+  "trip.route.card": "Route of the trip on a map",
+  "trip.route.hint": "Opens the route over the whole screen",
   "trip.positions": "Positions",
   "trip.positions.count.one": "{count} position",
   "trip.positions.count.other": "{count} positions",
@@ -162,9 +181,9 @@ export const en = {
 
   "disclosure.title": "How Rutsa uses your location",
   "disclosure.body":
-    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. A notification shows while it records. The route stays on this phone, encrypted, and is not sent anywhere.",
+    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. While the map is on the screen, it also shows where you are; that position is not kept. A notification shows while it records. The route stays on this phone, encrypted, and is not sent anywhere. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips.",
   "disclosure.body.ios":
-    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. The system shows a location indicator while it records. Rutsa keeps the route encrypted and does not send it anywhere; an encrypted backup of this iPhone may hold it.",
+    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. While the map is on the screen, it also shows where you are; that position is not kept. The system shows a location indicator while it records. Rutsa keeps the route encrypted and does not send it anywhere; an encrypted backup of this iPhone may hold it. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips.",
   "disclosure.continue": "Continue",
   "disclosure.decline": "Not now",
 
@@ -182,6 +201,16 @@ export const en = {
     "Switch location on in the settings or the quick settings of the phone. When you come back, the trip starts.",
   "permission.services.message.ios":
     "Switch on Location Services in the Settings app, under Privacy & Security. When you come back, the trip starts.",
+  // On the way to the position on the map (G2b): the same steps, said for the map, not a trip.
+  "permission.denied.title.locate": "Location is needed to show where you are",
+  "permission.denied.message.locate":
+    "Without your location the map cannot show where you are. Press Continue to be asked again.",
+  "permission.blocked.message.locate":
+    "Open the settings of the app and allow location. When you come back, the map shows where you are.",
+  "permission.services.message.locate":
+    "Switch location on in the settings or the quick settings of the phone. When you come back, the map shows where you are.",
+  "permission.services.message.locate.ios":
+    "Switch on Location Services in the Settings app, under Privacy & Security. When you come back, the map shows where you are.",
   "permission.settings": "Open settings",
   "permission.notifications.title": "Notifications are off",
   "permission.notifications.message":

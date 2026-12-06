@@ -1,5 +1,6 @@
 import * as Crypto from "expo-crypto";
 import type { TripRepository } from "../core/repository.ts";
+import { createPlaceStore, type PlaceRepository } from "../core/place-store.ts";
 import { createSettings, type Settings } from "../core/settings.ts";
 import { createSqlStore } from "../core/sql-store.ts";
 import { openDatabase } from "./database.ts";
@@ -25,6 +26,14 @@ export function getStore(): Promise<TripRepository> {
 /** The settings of the app, in the same database (`core/settings.ts`). */
 export async function getSettings(): Promise<Settings> {
   return createSettings((await openDatabase()).db);
+}
+
+/** The saved places of the map, in the same database (`core/place-store.ts`, G4). */
+export async function getPlaces(): Promise<PlaceRepository> {
+  return createPlaceStore((await openDatabase()).db, {
+    newId: () => Crypto.randomUUID(),
+    now: Date.now,
+  });
 }
 
 /** What the database says about itself: the SQLCipher version, and whether a stale file was replaced. */

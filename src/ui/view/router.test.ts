@@ -50,15 +50,15 @@ describe("the back button of Android", () => {
 
   test("a screen over the tabs goes back, Profile and History go to Record, Record leaves", () => {
     expect(backPress([home, { name: "trip", id: "t1" }], "history")).toBe("back");
-    expect(backPress([home], "history")).toBe("record");
-    expect(backPress([home], "profile")).toBe("record");
-    expect(backPress([home], "record")).toBe("leave");
+    expect(backPress([home], "history")).toBe("map");
+    expect(backPress([home], "profile")).toBe("map");
+    expect(backPress([home], "map")).toBe("leave");
   });
 });
 
 describe("the switcher", () => {
   test("History, Record and Profile, in that order", () => {
-    expect(TABS).toEqual(["history", "record", "profile"]);
+    expect(TABS).toEqual(["history", "map", "profile"]);
   });
 });
 
@@ -68,5 +68,17 @@ describe("without location", () => {
     stack = reduce(stack, { type: "push", route: { name: "permissions", next: "start" } });
     stack = reduce(stack, { type: "back" });
     expect(names(stack)).toEqual(["home", "trip"]);
+  });
+});
+
+describe("the route of a trip (G3)", () => {
+  test("opens over the trip's screen, and Back goes to the trip again", () => {
+    const home: Route = { name: "home" };
+    const trip: Route = { name: "trip", id: "t1" };
+    const route: Route = { name: "route", id: "t1" };
+    const stack = reduce(reduce([home], { type: "push", route: trip }), { type: "push", route });
+    expect(current(stack)).toEqual(route);
+    expect(backPress(stack, "map")).toBe("back");
+    expect(current(reduce(stack, { type: "back" }))).toEqual(trip);
   });
 });
