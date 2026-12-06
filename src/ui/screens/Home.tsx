@@ -6,6 +6,22 @@ import { deletePlace, savePlace } from "../../native/actions.ts";
 import { MapBubble } from "../components/MapBubble.tsx";
 import { PickedCard } from "../components/PickedCard.tsx";
 import { PlaceNamer } from "../components/PlaceNamer.tsx";
+import { PlanBar } from "../components/PlanBar.tsx";
+import {
+  NO_PLAN,
+  pick,
+  planBounds,
+  planFeatures,
+  planShown,
+  planText,
+  removeStop,
+  startAway,
+  stopTitle,
+  type Plan,
+  type PlanEnd,
+  type PlanWords,
+  type StopRef,
+} from "../view/map-plan.ts";
 import { usePlaces } from "../hooks/places.ts";
 import { placeFeatures } from "../view/map-places.ts";
 import type { Readiness } from "../../core/liveness.ts";
@@ -24,6 +40,7 @@ import type { Blocked } from "../record/RecordPanel.tsx";
 import { tOs } from "../system/os-text.ts";
 import {
   followAfter,
+  GLIDE_MS,
   glideTo,
   lastRecordedTrip,
   LAST_PLACE_ZOOM,
@@ -32,13 +49,19 @@ import {
   positionSource,
   type Follow,
 } from "../view/map-camera.ts";
-import { lastPosition, routeLines, type LngLat } from "../view/map-route.ts";
+import { lastPosition, routeEnds, routeLines, type LngLat } from "../view/map-route.ts";
 import type { Warning } from "../view/recording-view.ts";
 import type { Nav } from "../view/router.ts";
 import { recentLine, recentTrips } from "../view/trips-list.ts";
 
 /** The share of the screen an open sheet may take. */
 const SHEET_SHARE = 0.55;
+
+/**
+ * The space kept round a marked route when the camera fits it (G4b), in dp, past the map's own
+ * insets: the bar of the route over the top, room for its ends at the sides and the bottom.
+ */
+const PLAN_ROOM = { top: 80, right: 40, bottom: 40, left: 40 };
 
 // Read once in this start of the app: the note comes back only with another replaced file.
 let restoredNoteRead = false;
@@ -137,9 +160,23 @@ export function Home({
   // The saved places (G4): what a long press or a tap on one picked, and the name being typed.
   const places = usePlaces();
   const [picked, setPicked] = useState<
-    { kind: "pin"; at: LngLat } | { kind: "place"; place: Place } | null
+    | { kind: "pin"; at: LngLat }
+    | { kind: "place"; place: Place }
+    | { kind: "stop"; stop: StopRef }
+    | null
   >(null);
+  // The place being named, to be saved.
   const [naming, setNaming] = useState<LngLat | null>(null);
+  // From here and To here (G4b): the route marked for the next trip, kept while the app runs.
+  const [plan, setPlan] = useState<Plan>(NO_PLAN);
+  const planWords: PlanWords = {
+    from: t("plan.from"),
+    to: t("plan.to"),
+    via: t("plan.via"),
+    missing: "?",
+    point: t("plan.point"),
+    km: (metres) => formatKm(metres, LANGUAGE),
+  };
   const [nameError, setNameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -149,11 +186,18 @@ export function Home({
     setNameError(null);
   };
 
+  // A point picked as an end (G4b), named or not: the line is drawn as soon as both are there.
+  const pickEnd = (end: PlanEnd, at: LngLat) => {
+    setPlan(pick(plan, end, at));
+    closePicked();
+  };
+
   const save = (name: string) => {
     if (naming === null) return;
+    const at = naming;
     setSaving(true);
     setNameError(null);
-    savePlace(name, naming[1], naming[0]).then(
+    savePlace(name, at[1], at[0]).then(
       () => {
         setSaving(false);
         closePicked();
@@ -189,7 +233,7 @@ export function Home({
   // a card over the bottom of the map (`PickedCard`): MapLibre gives no tap to what it draws at a
   // place on Android.
   const annotation =
-    picked === null
+    picked === null || picked.kind === "stop"
       ? null
       : picked.kind === "pin"
         ? { at: picked.at, content: <MapBubble testID="pin" /> }
@@ -197,25 +241,59 @@ export function Home({
             at: [picked.place.lon, picked.place.lat] as LngLat,
             content: <MapBubble title={picked.place.name} testID="place" />,
           };
+  // From here and To here, on a dropped pin and on a saved place alike.
+  const ends = (
+    choose: (end: PlanEnd) => void,
+  ): { label: string; onPress: () => void; testID: string }[] => [
+    { label: t("place.from"), onPress: () => choose("from"), testID: "pick-from" },
+    { label: t("place.to"), onPress: () => choose("to"), testID: "pick-to" },
+  ];
   const pickedCard =
-    picked === null || naming !== null ? null : picked.kind === "pin" ? (
+    picked === null || naming !== null ? null : picked.kind === "stop" ? (
+      <PickedCard
+        title={stopTitle(plan, picked.stop, places, planWords)}
+        rows={[
+          [
+            {
+              label: t("plan.remove"),
+              onPress: () => {
+                setPlan(removeStop(plan, picked.stop));
+                closePicked();
+              },
+              testID: "stop-remove",
+            },
+          ],
+        ]}
+        testID="picked-stop"
+      />
+    ) : picked.kind === "pin" ? (
       <PickedCard
         title={t("place.pin")}
-        actions={[
-          { label: t("place.save"), onPress: () => setNaming(picked.at), testID: "pin-save" },
+        rows={[
+          ends((end) => pickEnd(end, picked.at)),
+          [
+            {
+              label: t("place.save"),
+              onPress: () => setNaming(picked.at),
+              testID: "pin-save",
+            },
+          ],
         ]}
         testID="picked-pin"
       />
     ) : (
       <PickedCard
         title={picked.place.name}
-        actions={[
-          {
-            label: t("place.delete"),
-            onPress: () => confirmDelete(picked.place),
-            danger: true,
-            testID: "place-delete",
-          },
+        rows={[
+          ends((end) => pickEnd(end, [picked.place.lon, picked.place.lat])),
+          [
+            {
+              label: t("place.delete"),
+              onPress: () => confirmDelete(picked.place),
+              danger: true,
+              testID: "place-delete",
+            },
+          ],
         ]}
         testID="picked-place"
       />
@@ -253,6 +331,16 @@ export function Home({
     camera.current?.easeTo(glideTo([lon, lat], first));
   }, [lon, lat]);
 
+  // A marked route with both ends (G4b): the camera fits all of it, past the bar over the top, and
+  // stops following the phone until Show my location.
+  useEffect(() => {
+    const bounds = planBounds(plan);
+    if (bounds === null) return;
+    following.current = "free";
+    setFollowState("free");
+    camera.current?.fitBounds([...bounds], { padding: PLAN_ROOM, duration: GLIDE_MS });
+  }, [plan]);
+
   // No position yet: the map shows the last place of the last trip instead of Stockholm.
   const lastLon = lastPlace?.[0];
   const lastLat = lastPlace?.[1];
@@ -274,6 +362,9 @@ export function Home({
     placed.current = "position";
     camera.current?.easeTo(glideTo(position, true));
   };
+
+  // The open trip began away from From: the bar says how far; recording does not wait (G4b).
+  const away = active ? startAway(plan, routeEnds(route)?.start ?? null) : null;
 
   const shown =
     warning === null
@@ -304,6 +395,13 @@ export function Home({
         cameraRef={camera}
         onUserMove={() => setFollow(followAfter({ type: "gesture" }))}
         places={placeFeatures(places)}
+        plan={planFeatures(plan)}
+        planDim={Boolean(active)}
+        onStopPress={(stop) => {
+          setNaming(null);
+          setNameError(null);
+          setPicked({ kind: "stop", stop });
+        }}
         annotation={annotation}
         onLongPress={(at) => {
           setNaming(null);
@@ -349,6 +447,16 @@ export function Home({
             title={shown.title}
             {...(shown.action ? { action: shown.action } : {})}
             testID={`warning-${warning?.kind ?? ""}`}
+          />
+        ) : null}
+        {planShown(plan) ? (
+          <PlanBar
+            text={planText(plan, places, planWords)}
+            note={away === null ? null : t("plan.away", { distance: formatKm(away, LANGUAGE) })}
+            onClose={() => {
+              setPlan(NO_PLAN);
+              if (picked?.kind === "stop") closePicked();
+            }}
           />
         ) : null}
         {naming === null ? null : (

@@ -24,7 +24,7 @@ vi.mock("@maplibre/maplibre-react-native", () => ({
   },
 }));
 
-const { RutsaMap, ROUTE_WIDTH, PAUSE_WIDTH } = await import("./RutsaMap.tsx");
+const { RutsaMap, ROUTE_WIDTH, PAUSE_WIDTH, PLAN_DIM } = await import("./RutsaMap.tsx");
 const { Map, Camera, GeoJSONSource, Layer, ViewAnnotation } =
   await import("@maplibre/maplibre-react-native");
 const { MAP_DARK, MAP_END, MAP_ME, MAP_PAUSE, MAP_ROUTE, MAP_START } =
@@ -32,6 +32,7 @@ const { MAP_DARK, MAP_END, MAP_ME, MAP_PAUSE, MAP_ROUTE, MAP_START } =
 const { mapStyle } = await import("../../view/map-style.ts");
 const { NO_ROUTE, pauseLinks, routeLines } = await import("../../view/map-route.ts");
 const { placeFeatures } = await import("../../view/map-places.ts");
+const { planFeatures } = await import("../../view/map-plan.ts");
 const { t } = await import("../../../i18n/index.ts");
 
 /** Every element of a tree, depth first. */
@@ -298,15 +299,65 @@ describe("saved places and presses on the map (G4)", () => {
   });
 });
 
+describe("a route marked by hand (G4b)", () => {
+  const plan = planFeatures({ from: [18, 59.3], via: [[18.05, 59.32]], to: [18.1, 59.31] });
+
+  test("draws its line red and as wide as a trip's, with its points over it", () => {
+    const { sources, layers } = draw({ plan });
+    expect(sources.find((s) => s.id === "plan")!.data).toBe(plan);
+    const line = layers.find((l) => l.id === "plan-line")!;
+    expect(line.paint).toMatchObject({
+      "line-color": MAP_ROUTE,
+      "line-width": ROUTE_WIDTH,
+      "line-opacity": 1,
+    });
+    // Solid: a marked route is drawn as a route, not as a pause.
+    expect(line.paint).not.toHaveProperty("line-dasharray");
+    expect(layers.find((l) => l.id === "plan-stops")!.type).toBe("circle");
+    expect(draw().sources.find((s) => s.id === "plan")).toBeUndefined();
+  });
+
+  test("fades while a trip records over it", () => {
+    const { layers } = draw({ plan, planDim: true });
+    expect((layers.find((l) => l.id === "plan-line")!.paint as Props)["line-opacity"]).toBe(
+      PLAN_DIM,
+    );
+    expect((layers.find((l) => l.id === "plan-stops")!.paint as Props)["circle-opacity"]).toBe(
+      PLAN_DIM,
+    );
+  });
+
+  test("a tap on a point says which and stays there; a tap on the line is the map's", () => {
+    const tapped: unknown[] = [];
+    const { sources } = draw({ plan, onStopPress: (stop) => tapped.push(stop) });
+    const onPress = sources.find((s) => s.id === "plan")!.onPress as (e: unknown) => void;
+    const via = pressOn({ kind: "via", index: 0 });
+    onPress(via.event);
+    expect(tapped).toEqual([{ kind: "via", index: 0 }]);
+    expect(via.stopped.yes).toBe(true);
+    const line = pressOn({ kind: "line" });
+    onPress(line.event);
+    expect(tapped).toHaveLength(1);
+    expect(line.stopped.yes).toBe(false);
+    // A point and the line under it, the line first: the point.
+    const both = pressOn({ kind: "line" });
+    both.event.nativeEvent.features.push({ properties: { kind: "to", index: 0 } });
+    onPress(both.event);
+    expect(tapped).toEqual([{ kind: "via", index: 0 }, { kind: "to" }]);
+    expect(both.stopped.yes).toBe(true);
+  });
+});
+
 describe("the order of what the map draws (G4)", () => {
   test("the saved places lie under the route and its ends, the phone over everything", () => {
     const { sources } = draw({
       places: placeFeatures([{ id: "p1", name: "Home", lat: 59.3, lon: 18, createdAt: 0 }]),
+      plan: planFeatures({ from: [18, 59.3], via: [], to: [18.1, 59.4] }),
       pauses: NO_ROUTE,
       route: NO_ROUTE,
       ends: { start: [18, 59.3], end: [18.1, 59.4] },
       position: [18, 59.3],
     });
-    expect(sources.map((s) => s.id)).toEqual(["places", "pauses", "route", "ends", "me"]);
+    expect(sources.map((s) => s.id)).toEqual(["places", "plan", "pauses", "route", "ends", "me"]);
   });
 });

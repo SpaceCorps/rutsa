@@ -21,6 +21,7 @@ import {
 } from "../../look.ts";
 import type { View } from "../../view/map-camera.ts";
 import type { End, PlaceFeatures } from "../../view/map-places.ts";
+import { stopOf, type PlanFeatures, type StopRef } from "../../view/map-plan.ts";
 import type { LngLat, RouteEnds, RouteLines } from "../../view/map-route.ts";
 import { MAP_FONTS, mapStyle } from "../../view/map-style.ts";
 
@@ -45,6 +46,12 @@ export const END_RADIUS = 6;
 /** The width of a pause's dashed line, and its dashes (in widths). */
 export const PAUSE_WIDTH = 2;
 export const PAUSE_DASH = [2, 2];
+
+/** How much of a marked route shows while a trip records over it: it lies under the trip's line. */
+export const PLAN_DIM = 0.35;
+
+/** The radius of a point on the way of a marked route: smaller than its ends. */
+export const VIA_RADIUS = 4.5;
 
 /** The radius of a saved place's dot, and the size of its name. */
 export const PLACE_RADIUS = 5;
@@ -110,12 +117,15 @@ export function RutsaMap({
   inset = { top: 0, bottom: 0 },
   places,
   annotation = null,
+  plan,
+  planDim = false,
   cameraRef,
   onUserMove,
   onLongPress,
   onPress,
   onPlacePress,
   onEndPress,
+  onStopPress,
   style,
   testID,
 }: {
@@ -142,6 +152,10 @@ export function RutsaMap({
    * buttons, or the words over a route's end. Its bottom middle stands on the place.
    */
   annotation?: { at: LngLat; content: ReactElement } | null;
+  /** A route marked by hand (G4b): its line, red as a trip's, and its points. */
+  plan?: PlanFeatures;
+  /** `true` while a trip records: the marked route fades under the trip's own line. */
+  planDim?: boolean;
   cameraRef?: Ref<MapCamera>;
   /** The driver moved the map with a finger (not a move of the camera by the app). */
   onUserMove?: () => void;
@@ -153,6 +167,8 @@ export function RutsaMap({
   onPlacePress?: (id: string) => void;
   /** A tap on the start or the end of a route (G4). */
   onEndPress?: (end: End) => void;
+  /** A tap on a point of the marked route, which one (G4b). */
+  onStopPress?: (stop: StopRef) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
@@ -226,6 +242,57 @@ export function RutsaMap({
               "text-color": MAP_PLACE,
               "text-halo-color": MAP_DARK.labelHalo,
               "text-halo-width": 1.4,
+            }}
+          />
+        </GeoJSONSource>
+      )}
+      {/* The marked route over the places and under the trip's own line, which is the real one. */}
+      {plan === undefined ? null : (
+        <GeoJSONSource
+          id="plan"
+          data={plan}
+          onPress={(event) => {
+            // A tap on a point hits the line under it too, and the line may come first.
+            const stop =
+              event.nativeEvent.features
+                .map((feature) => stopOf(feature.properties ?? undefined))
+                .find((hit) => hit !== null) ?? null;
+            // A tap on the line alone is the map's, as a tap where nothing is.
+            if (stop === null) return;
+            event.stopPropagation();
+            onStopPress?.(stop);
+          }}
+        >
+          <Layer
+            id="plan-line"
+            type="line"
+            filter={["==", ["geometry-type"], "LineString"]}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{
+              "line-color": MAP_ROUTE,
+              "line-width": ROUTE_WIDTH,
+              "line-opacity": planDim ? PLAN_DIM : 1,
+            }}
+          />
+          <Layer
+            id="plan-stops"
+            type="circle"
+            filter={["==", ["geometry-type"], "Point"]}
+            paint={{
+              "circle-radius": ["match", ["get", "kind"], "via", VIA_RADIUS, END_RADIUS],
+              "circle-color": [
+                "match",
+                ["get", "kind"],
+                "from",
+                MAP_START,
+                "to",
+                MAP_END,
+                MAP_ME_RING,
+              ],
+              "circle-stroke-width": ME_RING,
+              "circle-stroke-color": ["match", ["get", "kind"], "via", MAP_ROUTE, MAP_ME_RING],
+              "circle-opacity": planDim ? PLAN_DIM : 1,
+              "circle-stroke-opacity": planDim ? PLAN_DIM : 1,
             }}
           />
         </GeoJSONSource>

@@ -19,11 +19,12 @@ export interface BubbleAction {
  */
 export function PickedCard({
   title,
-  actions,
+  rows,
   testID,
 }: {
   title: string;
-  actions: readonly BubbleAction[];
+  /** The buttons, row by row: From here and To here side by side, Save or Delete place under them. */
+  rows: readonly (readonly BubbleAction[])[];
   testID?: string;
 }) {
   const theme = useTheme();
@@ -47,18 +48,20 @@ export function PickedCard({
       <Text variant="title" numberOfLines={1}>
         {title}
       </Text>
-      <View style={{ flexDirection: "row", gap: theme.space[3] }}>
-        {actions.map((action) => (
-          <View key={action.label} style={{ flex: 1 }}>
-            <Button
-              label={action.label}
-              variant={action.danger ? "danger" : "secondary"}
-              onPress={action.onPress}
-              {...(action.testID === undefined ? {} : { testID: action.testID })}
-            />
-          </View>
-        ))}
-      </View>
+      {rows.map((row, i) => (
+        <View key={i} style={{ flexDirection: "row", gap: theme.space[3] }}>
+          {row.map((action) => (
+            <View key={action.label} style={{ flex: 1 }}>
+              <Button
+                label={action.label}
+                variant={action.danger ? "danger" : "secondary"}
+                onPress={action.onPress}
+                {...(action.testID === undefined ? {} : { testID: action.testID })}
+              />
+            </View>
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
