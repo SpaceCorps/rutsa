@@ -1,3 +1,4 @@
+import type { LatLon } from "@obop/trip-core";
 import type { TripDetails } from "./details.ts";
 import type { TripProgress } from "./progress.ts";
 import type { NewFix, StoredPoint, Trip } from "./types.ts";
@@ -68,11 +69,18 @@ export interface TripRepository {
   updateDetails(tripId: string, details: TripDetails): Promise<Trip>;
 
   /**
-   * A trip the driver types afterwards (D7): ended, source `manual`, no points; its texts by the
-   * rules of `details.ts` (`DetailsTooLong` refuses one that is too long). The checks of the typed
-   * times and km against the clock and the other trips are made before (`core/manual.ts`).
+   * A trip the driver types afterwards (D7): ended, source `manual`, no positions; its texts by
+   * the rules of `details.ts` (`DetailsTooLong` refuses one that is too long), and the route it
+   * was marked with on the map (G4c), in the same transaction. The checks of the typed times and
+   * the km against the clock and the other trips are made before (`core/manual.ts`).
    */
   addManualTrip(input: ManualTrip): Promise<Trip>;
+
+  /**
+   * The route a trip added by hand was marked with (G4c), From first and To last; empty for a
+   * recorded trip and for one added by hand before routes were marked.
+   */
+  marks(tripId: string): Promise<LatLon[]>;
 
   /** One trip, or `null` when there is none with this id. */
   getTrip(tripId: string): Promise<Trip | null>;
@@ -102,8 +110,13 @@ export interface ManualTrip {
   startedAt: number;
   /** Not before `startedAt`. */
   endedAt: number;
-  /** Metres, 0 or more. */
+  /** Metres, 0 or more: the length of `route` when there is one (`core/route-line.ts`). */
   distanceM: number;
+  /**
+   * The route marked on the map (G4c): two points or more, From first and To last. Left out, the
+   * trip has none (the km typed before G4c).
+   */
+  route?: readonly LatLon[];
   /** What the driver calls it; untitled, it gets the next number (D7). */
   name?: string | null;
   from?: string | null;

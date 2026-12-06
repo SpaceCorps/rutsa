@@ -1,15 +1,18 @@
+import type { LatLon } from "@obop/trip-core";
 import { DETAIL_MAX, cleanText, codePoints } from "./details.ts";
 import { dayKey, momentOf } from "./present.ts";
 import type { ManualTrip } from "./repository.ts";
+import { lineMeters } from "./route-line.ts";
 import type { Trip } from "./types.ts";
 
 /**
- * The checks of a trip added by hand (D7, BR-28), on the texts of the form as typed. Pure, so they
- * are tested; the screen shows each problem under its field and the words come from the
- * catalogue. Times are typed in the phone's time zone and stored in UTC, like recorded ones.
+ * The checks of a trip added by hand (D7, BR-28), on the texts of the form as typed and the route
+ * marked on the map. Pure, so they are tested; the screen shows each problem under its field and
+ * the words come from the catalogue. Times are typed in the phone's time zone and stored in UTC,
+ * like recorded ones. The km are not typed since G4c: they are the length of the marked route.
  */
 
-/** The most km a typed trip may have: more is a slip of the finger. */
+/** The most km a trip added by hand may have: more is a slip of the finger. */
 export const MAX_KM = 2000;
 /** Above this average speed the driver is asked whether the trip is right (not refused). */
 export const FAST_KMH = 150;
@@ -23,8 +26,11 @@ export interface ManualForm {
   start: string;
   /** How long it took, `1:15:30` (hours, minutes and seconds; `parseDuration`); the end follows. */
   duration: string;
-  /** `12.4` or `12,4`. */
-  km: string;
+  /**
+   * The route marked on the map (G4c): From first, To last, the points on the way between. Its km
+   * are the length of the line through them (`core/route-line.ts`).
+   */
+  route: readonly LatLon[];
   from: string;
   to: string;
   note: string;
@@ -41,7 +47,7 @@ export type ManualProblem =
   | "duration_zero"
   | "end_future"
   | "overlap"
-  | "km_format"
+  | "route_missing"
   | "km_zero"
   | "km_too_far"
   | "required"
@@ -109,12 +115,6 @@ export function durationFromParts(hours: string, minutes: string, seconds: strin
   return `${part(hours)}:${part(minutes).padStart(2, "0")}:${part(seconds).padStart(2, "0")}`;
 }
 
-/** `12.4` or `12,4` as a number, else `null`. */
-function parseKm(text: string): number | null {
-  const km = text.trim().replace(",", ".");
-  return /^\d+(\.\d+)?$/.test(km) ? Number(km) : null;
-}
-
 /** A required place: given and not too long. */
 function placeProblem(text: string, field: "from" | "to"): ManualProblem | null {
   const value = cleanText(text);
@@ -174,10 +174,12 @@ export function checkManual(
     if (overlaps) problems.start = "overlap";
   }
 
-  const km = parseKm(form.km);
-  if (km === null) problems.km = "km_format";
-  else if (km <= 0) problems.km = "km_zero";
-  else if (km > MAX_KM) problems.km = "km_too_far";
+  // Whole metres, as stored; a route of one point or none has no km.
+  const distanceM = form.route.length < 2 ? null : Math.round(lineMeters(form.route));
+  const km = distanceM === null ? null : distanceM / 1000;
+  if (km === null) problems.route = "route_missing";
+  else if (km <= 0) problems.route = "km_zero";
+  else if (km > MAX_KM) problems.route = "km_too_far";
 
   const fromProblem = placeProblem(form.from, "from");
   if (fromProblem) problems.from = fromProblem;
@@ -194,7 +196,11 @@ export function checkManual(
     problems.start === undefined &&
     problems.duration === undefined;
   const speedKmh =
-    timesRight && km !== null && problems.km === undefined && startedAt !== null && endedAt !== null
+    timesRight &&
+    km !== null &&
+    problems.route === undefined &&
+    startedAt !== null &&
+    endedAt !== null
       ? km / ((endedAt - startedAt) / 3_600_000)
       : null;
 
@@ -205,11 +211,12 @@ export function checkManual(
     speedKmh,
     times: startedAt !== null && endedAt !== null ? { startedAt, endedAt } : null,
     trip:
-      ok && startedAt !== null && endedAt !== null && km !== null
+      ok && startedAt !== null && endedAt !== null && distanceM !== null
         ? {
             startedAt,
             endedAt,
-            distanceM: Math.round(km * 1000),
+            distanceM,
+            route: form.route.map(({ lat, lon }) => ({ lat, lon })),
             name: cleanText(form.name),
             from: cleanText(form.from),
             to: cleanText(form.to),

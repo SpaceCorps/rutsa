@@ -1,3 +1,4 @@
+import { distanceMeters } from "@obop/trip-core";
 import { describe, expect, test } from "vite-plus/test";
 import {
   checkManual,
@@ -13,12 +14,24 @@ const at = (iso: string) => Date.parse(iso);
 // 2026-11-25 12:00 in Stockholm (UTC+1 in winter).
 const NOW = at("2026-11-25T11:00:00Z");
 
+/**
+ * A point `km` north of `from`, to make a route of a length: along a meridian, the shortest way
+ * between two points is the meridian itself, so the length is exact.
+ */
+function north(from: { lat: number; lon: number }, km: number) {
+  const perDegree = distanceMeters(from, { lat: from.lat + 1, lon: from.lon }) / 1000;
+  return { lat: from.lat + km / perDegree, lon: from.lon };
+}
+const OFFICE = { lat: 59.33, lon: 18.06 };
+/** A straight route of `km`, From to To. */
+const routeOf = (km: number) => [OFFICE, north(OFFICE, km)];
+
 const FORM: ManualForm = {
   name: "",
   date: "2026-11-24",
   start: "08:30",
   duration: "0:45",
-  km: "12.4",
+  route: routeOf(12.4),
   from: "Office",
   to: "Client",
   note: "",
@@ -29,7 +42,7 @@ const check = (
 ) => checkManual({ ...FORM, ...over }, NOW, STOCKHOLM, trips);
 
 describe("a trip added by hand", () => {
-  test("a right form gives the trip in UTC, with its km in metres and its texts trimmed", () => {
+  test("a right form gives the trip in UTC, with its route, its km in metres and its texts trimmed", () => {
     const result = check({ name: " Client visit ", note: " Phone was off " });
     expect(result.problems).toEqual({});
     expect(result.nextDay).toBe(false);
@@ -37,6 +50,7 @@ describe("a trip added by hand", () => {
       startedAt: at("2026-11-24T07:30:00Z"),
       endedAt: at("2026-11-24T08:15:00Z"),
       distanceM: 12_400,
+      route: FORM.route,
       name: "Client visit",
       from: "Office",
       to: "Client",
@@ -48,8 +62,8 @@ describe("a trip added by hand", () => {
     expect(check({}).trip).toMatchObject({ name: null, note: null });
   });
 
-  test("km with a comma, and times with one digit, a dot or no sign at all", () => {
-    const result = check({ km: "12,4", start: "8.30", duration: "0.45" });
+  test("times with one digit, a dot or no sign at all", () => {
+    const result = check({ start: "8.30", duration: "0.45" });
     expect(result.trip).toMatchObject({ distanceM: 12_400, startedAt: at("2026-11-24T07:30:00Z") });
     expect(check({ start: "0830", duration: "045" }).trip).toMatchObject({
       startedAt: at("2026-11-24T07:30:00Z"),
@@ -65,7 +79,7 @@ describe("a trip added by hand", () => {
 
   test("the times are given once they are times, whatever else is wrong", () => {
     const times = { startedAt: at("2026-11-24T07:30:00Z"), endedAt: at("2026-11-24T08:15:00Z") };
-    expect(check({ km: "", from: "" }).times).toEqual(times);
+    expect(check({ route: [], from: "" }).times).toEqual(times);
     // Still to come: said under the times, and shown all the same.
     expect(check({ date: "2026-11-25", start: "11:30", duration: "1:00" }).times).toEqual({
       startedAt: at("2026-11-25T10:30:00Z"),
@@ -125,12 +139,23 @@ describe("a trip added by hand", () => {
     );
   });
 
-  test("km over 0 and at most the maximum", () => {
-    expect(check({ km: "" }).problems.km).toBe("km_format");
-    expect(check({ km: "12 km" }).problems.km).toBe("km_format");
-    expect(check({ km: "0" }).problems.km).toBe("km_zero");
-    expect(check({ km: String(MAX_KM + 1) }).problems.km).toBe("km_too_far");
-    expect(check({ km: String(MAX_KM) }).problems.km).toBeUndefined();
+  test("the km are the length of the marked route, through its points on the way (G4c)", () => {
+    const park = north(OFFICE, 3);
+    const client = { lat: park.lat, lon: park.lon + 0.05 };
+    const through = check({ route: [OFFICE, park, client] });
+    expect(through.trip?.distanceM).toBe(
+      Math.round(distanceMeters(OFFICE, park) + distanceMeters(park, client)),
+    );
+    expect(through.trip?.route).toEqual([OFFICE, park, client]);
+  });
+
+  test("a route needs From and To, a length, and at most the maximum", () => {
+    expect(check({ route: [] }).problems.route).toBe("route_missing");
+    expect(check({ route: [OFFICE] }).problems.route).toBe("route_missing");
+    expect(check({ route: [OFFICE, OFFICE] }).problems.route).toBe("km_zero");
+    expect(check({ route: routeOf(MAX_KM + 1) }).problems.route).toBe("km_too_far");
+    expect(check({ route: routeOf(MAX_KM - 1) }).problems.route).toBeUndefined();
+    expect(check({ route: [] }).trip).toBeNull();
   });
 
   test("From and To are required; texts too long are refused", () => {
@@ -155,11 +180,12 @@ describe("a trip added by hand", () => {
 
   test("the average speed is given, so a fast one can be asked about", () => {
     // 150 km in 45 min is 200 km/h.
-    const fast = check({ km: "150" });
-    expect(fast.speedKmh).toBeCloseTo(200, 5);
+    const fast = check({ route: routeOf(150) });
+    // The km are whole metres of the route.
+    expect(fast.speedKmh).toBeCloseTo(200, 1);
     expect((fast.speedKmh ?? 0) > FAST_KMH).toBe(true);
-    expect(check({}).speedKmh).toBeCloseTo(12.4 / 0.75, 5);
-    expect(check({ km: "x" }).speedKmh).toBeNull();
+    expect(check({}).speedKmh).toBeCloseTo(12.4 / 0.75, 3);
+    expect(check({ route: [] }).speedKmh).toBeNull();
   });
 
   test("a duration is read with its seconds, or without them", () => {

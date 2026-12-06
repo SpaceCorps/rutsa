@@ -118,11 +118,12 @@ export function tripView(points: readonly RoutePoint[]): View | null {
 }
 
 /**
- * Whether a trip's screen shows its route on a map (G3): a recorded trip with a stored position.
- * A trip added by hand has none yet (places on the map come with G4 and I3).
+ * Whether a trip's screen shows its route on a map: a recorded trip with a stored position (G3),
+ * a trip added by hand with the route it was marked with (G4c: From and To at least). One added by
+ * hand before G4c has none.
  */
-export function showsRoute(trip: Pick<Trip, "source">, positions: number): boolean {
-  return trip.source === "recorded" && positions > 0;
+export function showsRoute(trip: Pick<Trip, "source">, positions: number, marks = 0): boolean {
+  return trip.source === "recorded" ? positions > 0 : marks >= 2;
 }
 
 /** How long the map takes to glide to the phone, in milliseconds. */

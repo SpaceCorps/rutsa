@@ -116,6 +116,9 @@ describe("the route of a trip on a map (G3)", () => {
     expect(showsRoute({ source: "recorded" }, 5)).toBe(true);
     expect(showsRoute({ source: "recorded" }, 0)).toBe(false);
     expect(showsRoute({ source: "manual" }, 0)).toBe(false);
+    // Added by hand: with the route it was marked with (G4c).
+    expect(showsRoute({ source: "manual" }, 0, 2)).toBe(true);
+    expect(showsRoute({ source: "manual" }, 0, 1)).toBe(false);
   });
 
   test("its view is the box round its positions, with space round it", () => {

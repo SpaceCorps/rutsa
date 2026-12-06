@@ -175,3 +175,71 @@ export function startAway(plan: Plan, tripStart: LngLat | null): number | null {
   const metres = lineMeters([latLon(plan.from), latLon(tripStart)]);
   return metres > NEAR_M ? metres : null;
 }
+
+/**
+ * The next point of a route marked with taps (G4c, Manual add): the first is From, each after it
+ * the new To, and the To before it a point on the way.
+ */
+export function markNext(plan: Plan, at: LngLat): Plan {
+  return pick(plan, plan.from === null ? "from" : "to", at);
+}
+
+/** Undo: the route without its last point (To, then the points on the way, then From). */
+export function undoMark(plan: Plan): Plan {
+  if (plan.to !== null) return removeStop(plan, { kind: "to" });
+  if (plan.via.length > 0) return { ...plan, via: plan.via.slice(0, -1) };
+  return NO_PLAN;
+}
+
+/** Every point of the route in order, ends or not: what Manual add checks and keeps. */
+export function planPoints(plan: Plan): { lat: number; lon: number }[] {
+  const points = [
+    ...(plan.from === null ? [] : [plan.from]),
+    ...plan.via,
+    ...(plan.to === null ? [] : [plan.to]),
+  ];
+  return points.map(latLon);
+}
+
+/** A stored route (From first, To last) as a route on the map; one point is a From alone. */
+export function planOf(points: readonly { lat: number; lon: number }[]): Plan {
+  const at = points.map(({ lat, lon }): LngLat => [lon, lat]);
+  if (at.length === 0) return NO_PLAN;
+  if (at.length === 1) return { from: at[0]!, via: [], to: null };
+  return { from: at[0]!, via: at.slice(1, -1), to: at[at.length - 1]! };
+}
+
+/** The space round a route fitted into a map, in dp: its ends stay clear of the edges. */
+export const PLAN_PADDING = 36;
+
+/** The camera's view of a whole route, `null` until both ends are picked. */
+export function planView(plan: Plan): { bounds: Bounds; padding: number } | null {
+  const bounds = planBounds(plan);
+  return bounds === null ? null : { bounds, padding: PLAN_PADDING };
+}
+
+/** From and To as the saved places at the ends name them, `null` for an end at none (or none). */
+export function endNames(
+  plan: Plan,
+  places: readonly Place[],
+): { from: string | null; to: string | null } {
+  return {
+    from: plan.from === null ? null : stopName(plan.from, places),
+    to: plan.to === null ? null : stopName(plan.to, places),
+  };
+}
+
+/**
+ * From and To of Manual add after the route changed (G4c): an end that is empty, or still holds
+ * the name the route gave it before, takes the name it gives now (empty at no place); what the
+ * driver typed is never replaced.
+ */
+export function refillEnds(
+  typed: { from: string; to: string },
+  before: { from: string | null; to: string | null },
+  now: { from: string | null; to: string | null },
+): { from: string; to: string } {
+  const one = (field: "from" | "to") =>
+    typed[field] === "" || typed[field] === before[field] ? (now[field] ?? "") : typed[field];
+  return { from: one("from"), to: one("to") };
+}

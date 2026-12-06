@@ -1,8 +1,16 @@
 import { describe, expect, test } from "vite-plus/test";
 import { lineMeters } from "../../core/route-line.ts";
 import {
+  endNames,
+  markNext,
   NO_PLAN,
+  PLAN_PADDING,
   pick,
+  planOf,
+  planPoints,
+  planView,
+  refillEnds,
+  undoMark,
   planBounds,
   planFeatures,
   planLine,
@@ -146,5 +154,87 @@ describe("a trip that began away from From", () => {
     expect(startAway(plan, C)).toBeGreaterThan(1000);
     expect(startAway(NO_PLAN, C)).toBeNull();
     expect(startAway(plan, null)).toBeNull();
+  });
+});
+
+describe("a route marked with taps (G4c)", () => {
+  test("the first tap is From, the second To, each next a new To", () => {
+    const one = markNext(NO_PLAN, A);
+    expect(one).toEqual({ from: A, via: [], to: null });
+    const two = markNext(one, B);
+    expect(two).toEqual({ from: A, via: [], to: B });
+    expect(markNext(two, C)).toEqual({ from: A, via: [B], to: C });
+  });
+
+  test("Undo takes the last point away, down to nothing", () => {
+    let plan: Plan = { from: A, via: [B], to: C };
+    plan = undoMark(plan);
+    expect(plan).toEqual({ from: A, via: [], to: B });
+    plan = undoMark(plan);
+    expect(plan).toEqual({ from: A, via: [], to: null });
+    expect(undoMark(plan)).toEqual(NO_PLAN);
+    expect(undoMark(NO_PLAN)).toEqual(NO_PLAN);
+  });
+
+  test("its points in order, kept and read back as the same route", () => {
+    const plan: Plan = { from: A, via: [B], to: C };
+    const points = planPoints(plan);
+    expect(points).toEqual([
+      { lat: A[1], lon: A[0] },
+      { lat: B[1], lon: B[0] },
+      { lat: C[1], lon: C[0] },
+    ]);
+    expect(planOf(points)).toEqual(plan);
+    expect(planPoints(markNext(NO_PLAN, A))).toEqual([{ lat: A[1], lon: A[0] }]);
+    expect(planOf([])).toEqual(NO_PLAN);
+    expect(planOf([{ lat: A[1], lon: A[0] }])).toEqual({ from: A, via: [], to: null });
+  });
+
+  test("the camera fits a whole route with space round it", () => {
+    expect(planView(markNext(NO_PLAN, A))).toBeNull();
+    expect(planView({ from: A, via: [], to: B })).toEqual({
+      bounds: planBounds({ from: A, via: [], to: B }),
+      padding: PLAN_PADDING,
+    });
+  });
+
+  test("the ends are named by the saved places at them", () => {
+    expect(endNames({ from: A, via: [], to: C }, [office])).toEqual({ from: "Office", to: null });
+    expect(endNames(NO_PLAN, [office])).toEqual({ from: null, to: null });
+  });
+});
+
+describe("From and To of Manual add after the route changed (G4c)", () => {
+  test("an empty end takes the place's name", () => {
+    expect(
+      refillEnds({ from: "", to: "" }, { from: null, to: null }, { from: "Office", to: null }),
+    ).toEqual({ from: "Office", to: "" });
+  });
+
+  test("a name the route gave follows the route, also away to nothing", () => {
+    expect(
+      refillEnds(
+        { from: "Office", to: "" },
+        { from: "Office", to: null },
+        { from: "Home", to: null },
+      ),
+    ).toEqual({ from: "Home", to: "" });
+    expect(
+      refillEnds(
+        { from: "Office", to: "" },
+        { from: "Office", to: null },
+        { from: null, to: null },
+      ),
+    ).toEqual({ from: "", to: "" });
+  });
+
+  test("what the driver typed stays", () => {
+    expect(
+      refillEnds(
+        { from: "Client AB", to: "Depot" },
+        { from: "Office", to: null },
+        { from: "Home", to: "Office" },
+      ),
+    ).toEqual({ from: "Client AB", to: "Depot" });
   });
 });

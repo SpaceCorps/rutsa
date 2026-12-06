@@ -10,8 +10,9 @@ import { endLabel, placeFeatures, type End } from "../view/map-places.ts";
 import { MapButton } from "../components/MapButton.tsx";
 import { RutsaMap } from "../components/map/RutsaMap.tsx";
 import { Screen } from "../components/Screen.tsx";
-import { useRoute, useTrips } from "../hooks/trips.ts";
+import { useMarks, useRoute, useTrips } from "../hooks/trips.ts";
 import { tripView } from "../view/map-camera.ts";
+import { planFeatures, planOf, planView } from "../view/map-plan.ts";
 import { pauseLinks, routeEnds, routeLines, routeTimes } from "../view/map-route.ts";
 import type { Nav } from "../view/router.ts";
 
@@ -21,7 +22,8 @@ import type { Nav } from "../view/router.ts";
  * start and its end, and the round Back button at the top left. The route of the open trip grows
  * as positions are stored; the camera stays where the driver put it. A tap on the start or the end
  * says which it is, the saved place it is at and when (G4); a tap elsewhere hides it. The edit of
- * a trip on the map (I2) comes here.
+ * a trip on the map (I2) comes here. A trip added by hand shows the route it was marked with (G4c):
+ * its line, From, the points on the way and To, without times.
  */
 export function TripRoute({ store, nav, id }: { store: TripRepository; nav: Nav; id: string }) {
   const theme = useTheme();
@@ -29,10 +31,14 @@ export function TripRoute({ store, nav, id }: { store: TripRepository; nav: Nav;
   const words = useWords();
   const { trips } = useTrips(store);
   const trip = trips.find((x) => x.id === id) ?? null;
-  const points = useRoute(store, trip?.id ?? null, trip?.state ?? null);
+  const manual = trip?.source === "manual";
+  const points = useRoute(store, manual ? null : (trip?.id ?? null), trip?.state ?? null);
+  const marks = useMarks(store, manual ? (trip?.id ?? null) : null);
+  const plan = planOf(marks);
+  const view = manual ? planView(plan) : tripView(points);
   // The camera opens on the route as first read; `initialViewState` is read once.
-  const [opening, setOpening] = useState(() => tripView(points));
-  if (opening === null && points.length > 0) setOpening(tripView(points));
+  const [opening, setOpening] = useState(() => view);
+  if (opening === null && view !== null) setOpening(view);
 
   const places = usePlaces();
   const ends = routeEnds(points);
@@ -67,9 +73,9 @@ export function TripRoute({ store, nav, id }: { store: TripRepository; nav: Nav;
         <RutsaMap
           style={{ flex: 1 }}
           opening={opening}
-          route={routeLines(points)}
-          ends={ends}
-          pauses={pauseLinks(points)}
+          {...(manual
+            ? { plan: planFeatures(plan) }
+            : { route: routeLines(points), ends, pauses: pauseLinks(points) })}
           inset={{ top: top + theme.space[6], bottom: insets.bottom }}
           places={placeFeatures(places)}
           annotation={annotation}

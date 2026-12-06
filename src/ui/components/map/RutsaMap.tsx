@@ -161,8 +161,11 @@ export function RutsaMap({
   onUserMove?: () => void;
   /** A long press on the map, where (G4). */
   onLongPress?: (at: LngLat) => void;
-  /** A tap on the map where nothing of its own is (G4: it closes what a tap opened). */
-  onPress?: () => void;
+  /**
+   * A tap on the map where nothing of its own is, where (G4: it closes what a tap opened; G4c: it
+   * sets the next point of a route marked by hand).
+   */
+  onPress?: (at: LngLat) => void;
   /** A tap on a saved place, by its id (G4). */
   onPlacePress?: (id: string) => void;
   /** A tap on the start or the end of a route (G4). */
@@ -199,7 +202,10 @@ export function RutsaMap({
         const [lon, lat] = event.nativeEvent.lngLat;
         onLongPress?.([lon, lat]);
       }}
-      onPress={() => onPress?.()}
+      onPress={(event) => {
+        const [lon, lat] = event.nativeEvent.lngLat;
+        onPress?.([lon, lat]);
+      }}
       accessibilityLabel={t("map.label")}
       {...(testID === undefined ? {} : { testID })}
     >

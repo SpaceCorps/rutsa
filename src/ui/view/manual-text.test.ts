@@ -3,7 +3,7 @@ import { clockOf, problemText } from "./manual-text.ts";
 
 describe("the words of a problem of Manual add", () => {
   test("too far names the most km, written as the language writes numbers", () => {
-    expect(problemText("km_too_far", "km")).toBe("At most 2,000 km.");
+    expect(problemText("km_too_far", "route")).toBe("At most 2,000 km.");
   });
 
   test("too long names the most characters of its field", () => {
@@ -12,7 +12,8 @@ describe("the words of a problem of Manual add", () => {
   });
 
   test("any other problem is its own sentence", () => {
-    expect(problemText("km_zero", "km")).toBe("The km must be more than 0.");
+    expect(problemText("km_zero", "route")).toBe("The route has no length: put To elsewhere.");
+    expect(problemText("route_missing", "route")).toBe("Mark the route on the map.");
     expect(problemText("end_future", "duration")).toBe(
       "It would end after now: choose an earlier start.",
     );

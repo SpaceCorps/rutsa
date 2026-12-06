@@ -227,6 +227,25 @@ export const MIGRATIONS: readonly Migration[] = [
       await tx.exec("CREATE UNIQUE INDEX place_name ON place (name COLLATE NOCASE)");
     },
   },
+  {
+    version: 9,
+    description: "the route marked by hand for a trip added by hand",
+    up: async (tx) => {
+      // The points of the route a trip added by hand was marked with on the map (G4c, docs/spec.md
+      // 15.4), in order: From first, To last, the points on the way between. Its km are the length
+      // of the line through them. Not positions of a recording: no time, no segment, no accuracy,
+      // so not in `point`. They go with their trip.
+      await tx.exec(`
+        CREATE TABLE trip_mark (
+          trip_id TEXT NOT NULL REFERENCES trip (id) ON DELETE CASCADE,
+          seq INTEGER NOT NULL CHECK (seq >= 1),
+          lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+          lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+          PRIMARY KEY (trip_id, seq)
+        ) STRICT, WITHOUT ROWID
+      `);
+    },
+  },
 ];
 
 /** The version of the tables this build works with. */

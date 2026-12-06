@@ -559,6 +559,48 @@ describe("trips added by hand", () => {
     expect(await store.activeTrip()).toBeNull();
   });
 
+  test("keep the route they were marked with, in order, and drop it with the trip (G4c)", async () => {
+    const route = [
+      { lat: 59.3326, lon: 18.0649 },
+      { lat: 59.3345, lon: 18.0712 },
+      { lat: 59.3312, lon: 18.0758 },
+    ];
+    const trip = await store.addManualTrip({
+      startedAt: T0,
+      endedAt: T0 + 30 * MIN,
+      distanceM: 900,
+      route,
+    });
+    expect(await store.marks(trip.id)).toEqual(route);
+    // A trip without one, recorded or added by hand before G4c, has none.
+    const typed = await store.addManualTrip({
+      startedAt: T0 + 60 * MIN,
+      endedAt: T0 + 90 * MIN,
+      distanceM: 1000,
+    });
+    expect(await store.marks(typed.id)).toEqual([]);
+    expect(await store.marks("nobody")).toEqual([]);
+    await store.deleteTrip(trip.id);
+    expect(await store.marks(trip.id)).toEqual([]);
+  });
+
+  test("a route of one point, or with a point off the Earth, is refused and nothing is stored", async () => {
+    const base = { startedAt: T0, endedAt: T0 + MIN, distanceM: 1000 };
+    await expect(
+      store.addManualTrip({ ...base, route: [{ lat: 59.33, lon: 18.06 }] }),
+    ).rejects.toThrow(RangeError);
+    await expect(
+      store.addManualTrip({
+        ...base,
+        route: [
+          { lat: 59.33, lon: 18.06 },
+          { lat: 95, lon: 18.06 },
+        ],
+      }),
+    ).rejects.toThrow();
+    expect(await store.listTrips()).toEqual([]);
+  });
+
   test("an end before the start or a distance below 0 is refused", async () => {
     await expect(
       store.addManualTrip({ startedAt: T0, endedAt: T0 - 1, distanceM: 1 }),

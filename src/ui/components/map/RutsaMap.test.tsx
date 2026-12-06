@@ -246,11 +246,11 @@ describe("saved places and presses on the map (G4)", () => {
     expect(at).toEqual([[18.07, 59.33]]);
   });
 
-  test("a tap on the map where nothing is says so", () => {
-    let taps = 0;
-    const { map } = draw({ onPress: () => (taps += 1) });
-    (map.onPress as () => void)();
-    expect(taps).toBe(1);
+  test("a tap on the map where nothing is says so, and where, longitude first", () => {
+    const at: unknown[] = [];
+    const { map } = draw({ onPress: (lngLat) => at.push(lngLat) });
+    (map.onPress as (e: unknown) => void)({ nativeEvent: { lngLat: [18.07, 59.33] } });
+    expect(at).toEqual([[18.07, 59.33]]);
   });
 
   test("a tap on a place says which, and does not reach the map", () => {

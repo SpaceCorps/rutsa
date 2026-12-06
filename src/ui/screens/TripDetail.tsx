@@ -13,9 +13,10 @@ import { Group } from "../components/Group.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { TripNameInput } from "../components/TripNameInput.tsx";
 import { useNow } from "../hooks/phone.ts";
-import { useProgress, useRoute, useTrips } from "../hooks/trips.ts";
-import { RouteCard } from "../components/RouteCard.tsx";
-import { showsRoute } from "../view/map-camera.ts";
+import { useMarks, useProgress, useRoute, useTrips } from "../hooks/trips.ts";
+import { MarksCard, RouteCard } from "../components/RouteCard.tsx";
+import { DEFAULT_VIEW, showsRoute } from "../view/map-camera.ts";
+import { planOf } from "../view/map-plan.ts";
 import type { Nav } from "../view/router.ts";
 import { tripName, typedName } from "../view/trip-label.ts";
 import { tripDate, tripTimes } from "../view/trip-view.ts";
@@ -55,6 +56,8 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
   );
   // Its positions, for its route on a map (G3): read as its count is, growing while it records.
   const points = useRoute(store, trip?.source === "recorded" ? trip.id : null, trip?.state ?? null);
+  // The route a trip added by hand was marked with (G4c), for the same card.
+  const marks = useMarks(store, trip?.source === "manual" ? trip.id : null);
   const now = useNow(open ? 1000 : 60_000);
   const words = useWords();
   const [saveFailed, setSaveFailed] = useState(false);
@@ -228,10 +231,19 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
 
       {/* The rest comes in under the card, which stays in place. */}
       <Animated.View style={{ opacity: fade, gap: theme.space[4] }}>
-        {/* Its route on a map, a tap opens it over the whole screen (G3). */}
-        {showsRoute(trip, points.length) ? (
+        {/* Its route on a map, a tap opens it over the whole screen (G3); for a trip added by
+          hand the route it was marked with (G4c). */}
+        {!showsRoute(trip, points.length, marks.length) ? null : trip.source === "recorded" ? (
           <RouteCard points={points} onOpen={() => nav.push({ name: "route", id: trip.id })} />
-        ) : null}
+        ) : (
+          <MarksCard
+            plan={planOf(marks)}
+            empty={DEFAULT_VIEW}
+            label={t("trip.route.card")}
+            onOpen={() => nav.push({ name: "route", id: trip.id })}
+            testID="trip-route"
+          />
+        )}
 
         {deleteFailed ? (
           <Banner tone="danger" title={t("trip.delete.failed")} testID="trip-delete-failed" />

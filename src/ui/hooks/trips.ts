@@ -1,3 +1,4 @@
+import type { LatLon } from "@obop/trip-core";
 import { useEffect, useRef, useState } from "react";
 import type { TripProgress } from "../../core/progress.ts";
 import { startProgressReader } from "../../core/progress-reader.ts";
@@ -115,6 +116,28 @@ export function useRoute(
     });
   }, [store, tripId, state, active]);
   return points;
+}
+
+/**
+ * The route a trip added by hand was marked with (G4c), read once for each trip: it does not
+ * change once the trip is saved. Empty for a recorded trip, for one added by hand before G4c, and
+ * until it was read.
+ */
+export function useMarks(store: TripRepository, tripId: string | null): readonly LatLon[] {
+  const [marks, setMarks] = useState<readonly LatLon[]>([]);
+  useEffect(() => {
+    let alive = true;
+    setMarks([]);
+    if (tripId === null) return;
+    store.marks(tripId).then(
+      (read) => alive && setMarks(read),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [store, tripId]);
+  return marks;
 }
 
 /**

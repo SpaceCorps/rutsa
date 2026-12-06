@@ -1,3 +1,4 @@
+import type { LatLon } from "@obop/trip-core";
 import { cleanDetails, type StoredDetails } from "./details.ts";
 import { analyseRecorded, progressOf, type SegmentTimes } from "./progress.ts";
 import {
@@ -308,6 +309,10 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
       if (!Number.isFinite(distanceM) || distanceM < 0) {
         return Promise.reject(new RangeError("The distance must be 0 or more"));
       }
+      const route = input.route ?? [];
+      if (route.length === 1) {
+        return Promise.reject(new RangeError("A route needs a start and an end"));
+      }
       // The rules of the details typed at Stop (`details.ts`): a text that is too long is refused.
       let typed: ReturnType<typeof cleanDetails>;
       try {
@@ -334,9 +339,25 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
             typed.name,
           ],
         );
+        // A point off the Earth is refused by the table (schema.ts), and the trip with it.
+        for (const [i, at] of route.entries()) {
+          await tx.run("INSERT INTO trip_mark (trip_id, seq, lat, lon) VALUES (?, ?, ?, ?)", [
+            id,
+            i + 1,
+            at.lat,
+            at.lon,
+          ]);
+        }
         return mustRead(tx, id);
       });
     },
+
+    marks: async (tripId) =>
+      (
+        await db.all<LatLon>("SELECT lat, lon FROM trip_mark WHERE trip_id = ? ORDER BY seq", [
+          tripId,
+        ])
+      ).map(({ lat, lon }) => ({ lat, lon })),
 
     getTrip: (tripId) => readTrip(db, tripId),
 
@@ -372,7 +393,7 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
       db.transaction(async (tx) => {
         const trip = await mustRead(tx, tripId);
         if (trip.state !== "ended") throw new TripStateError(tripId, trip.state, "deleted");
-        // The points and the segments go with it (ON DELETE CASCADE, schema.ts).
+        // The points, the segments and the marked route go with it (ON DELETE CASCADE, schema.ts).
         await tx.run("DELETE FROM trip WHERE id = ?", [tripId]);
       }),
   };
