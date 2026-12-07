@@ -83,3 +83,19 @@ export function searchNote(
       return rows.length === 0 ? words.nothing : null;
   }
 }
+
+/**
+ * The search of a map as the screen holds it (`useMapSearch`) and hands it to what draws it: open
+ * or folded, what is typed, the rows and the line under them. `onCameraChange` keeps the middle of
+ * the map, near which it looks.
+ */
+export interface MapSearch {
+  open: boolean;
+  show: () => void;
+  close: () => void;
+  typed: string;
+  type: (text: string) => void;
+  rows: SearchRow[];
+  note: string | null;
+  onCameraChange: (center: readonly [number, number]) => void;
+}

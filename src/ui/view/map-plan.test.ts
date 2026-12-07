@@ -262,3 +262,30 @@ describe("From and To of Manual add after the route changed (G4c)", () => {
     ).toEqual({ from: "Client AB", to: "Depot" });
   });
 });
+
+describe("a point set from the search of Manual add (G5b)", () => {
+  test("its name goes into From or To, and a typed one stays", () => {
+    let plan = markNext(NO_PLAN, A, "Office Depot");
+    let named = endNames(plan, []);
+    let ends = refillEnds({ from: "", to: "" }, { from: null, to: null }, named);
+    expect(ends).toEqual({ from: "Office Depot", to: "" });
+
+    // To from the search, then a tap on the map: the tapped To has no name, the old one goes on
+    // the way, and To given by the route is emptied again.
+    plan = markNext(plan, B, "Drottninggatan 53");
+    let before = named;
+    named = endNames(plan, []);
+    ends = refillEnds(ends, before, named);
+    expect(ends).toEqual({ from: "Office Depot", to: "Drottninggatan 53" });
+    plan = markNext(plan, C);
+    before = named;
+    named = endNames(plan, []);
+    expect(refillEnds(ends, before, named)).toEqual({ from: "Office Depot", to: "" });
+
+    // A To typed by hand is kept whatever the route says.
+    expect(refillEnds({ from: "Office Depot", to: "Client AB" }, before, named)).toEqual({
+      from: "Office Depot",
+      to: "Client AB",
+    });
+  });
+});

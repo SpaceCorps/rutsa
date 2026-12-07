@@ -1,6 +1,6 @@
 import { Banner, Text, useInsets, useTheme, type BannerTone } from "@obop/ui-native";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Keyboard, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Alert, useWindowDimensions, View } from "react-native";
 import { addressLine } from "../../core/geocode.ts";
 import { PlaceNameInvalid, PlaceNameTaken, type Place } from "../../core/places.ts";
 import { deletePlace, savePlace } from "../../native/actions.ts";
@@ -9,8 +9,8 @@ import { PickedCard } from "../components/PickedCard.tsx";
 import { PlaceNamer } from "../components/PlaceNamer.tsx";
 import { PlanBar } from "../components/PlanBar.tsx";
 import { SearchBar, SearchPanel } from "../components/SearchPanel.tsx";
-import { useAddress, useSearch } from "../hooks/geocode.ts";
-import { searchNote, searchRows, type SearchRow } from "../view/search-view.ts";
+import { useAddress, useMapSearch } from "../hooks/geocode.ts";
+import type { SearchRow } from "../view/search-view.ts";
 import {
   NO_PLAN,
   pick,
@@ -44,6 +44,7 @@ import type { Blocked } from "../record/RecordPanel.tsx";
 import { tOs } from "../system/os-text.ts";
 import {
   followAfter,
+  FOUND_ZOOM,
   GLIDE_MS,
   glideTo,
   lastRecordedTrip,
@@ -60,9 +61,6 @@ import { recentLine, recentTrips } from "../view/trips-list.ts";
 
 /** The share of the screen an open sheet may take. */
 const SHEET_SHARE = 0.55;
-
-/** How close the map comes to what a search found (G5): its street and the houses round it. */
-const FOUND_ZOOM = 16;
 
 /**
  * The space kept round a marked route when the camera fits it (G4b), in dp, past the map's own
@@ -333,28 +331,8 @@ export function Home({
 
   const camera = useRef<MapCamera>(null);
 
-  // The search of the map (G5): open or folded, what is typed, and the middle of the map, near
-  // which it looks.
-  const [searching, setSearching] = useState(false);
-  const [typed, setTyped] = useState("");
-  const middle = useRef<LngLat | null>(null);
-  const near = () =>
-    middle.current === null ? null : { lat: middle.current[1], lon: middle.current[0] };
-  const search = useSearch(typed, near);
-  const searchWords = {
-    saved: t("search.saved"),
-    km: (metres: number) => formatKm(metres, LANGUAGE),
-    searching: t("search.searching"),
-    offline: t("search.offline"),
-    failed: t("search.failed"),
-    nothing: t("search.nothing"),
-  };
-  const rows = searching ? searchRows(typed, places, search, near(), searchWords) : [];
-  const closeSearch = useCallback(() => {
-    Keyboard.dismiss();
-    setSearching(false);
-    setTyped("");
-  }, []);
+  // The search of the map (G5).
+  const search = useMapSearch(places);
   const [follow, setFollowState] = useState<Follow>("follow");
   // The same, for the effect that follows the position: it reacts to a new position only, not to a
   // change of the way of following, so Show my location glides once (`glideTo`).
@@ -399,7 +377,7 @@ export function Home({
   // A row of the search picked: the map flies there and its card opens, as for a long press or a
   // tap on a place; it stops following the phone until Show my location.
   const pickRow = (row: SearchRow) => {
-    closeSearch();
+    search.close();
     setNaming(null);
     setNameError(null);
     const at: LngLat =
@@ -471,9 +449,7 @@ export function Home({
         inset={{ top: underBar, bottom: overSheet }}
         cameraRef={camera}
         onUserMove={() => setFollow(followAfter({ type: "gesture" }))}
-        onCameraChange={(center) => {
-          middle.current = center;
-        }}
+        onCameraChange={search.onCameraChange}
         places={placeFeatures(places)}
         plan={planFeatures(plan)}
         planDim={Boolean(active)}
@@ -529,7 +505,7 @@ export function Home({
             testID={`warning-${warning?.kind ?? ""}`}
           />
         ) : null}
-        <SearchBar onOpen={() => setSearching(true)} />
+        <SearchBar onOpen={search.show} />
         {planShown(plan) ? (
           <PlanBar
             text={planText(plan, places, planWords)}
@@ -613,14 +589,14 @@ export function Home({
       />
 
       {/* The search over everything of the map, the keyboard up (G5). */}
-      {searching ? (
+      {search.open ? (
         <SearchPanel
-          typed={typed}
-          onType={setTyped}
-          rows={rows}
-          note={searchNote(search, rows, searchWords)}
+          typed={search.typed}
+          onType={search.type}
+          rows={search.rows}
+          note={search.note}
           onPick={pickRow}
-          onClose={closeSearch}
+          onClose={search.close}
           top={top}
           bottom={insets.bottom}
           side={{ left: insets.left + theme.space[3], right: insets.right + theme.space[3] }}

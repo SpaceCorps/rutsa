@@ -1,7 +1,11 @@
 import type { LatLon } from "@obop/trip-core";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Keyboard } from "react-native";
 import { SEARCH_MIN_CHARS, type GeoResult } from "../../core/geocode.ts";
-import { LANGUAGE } from "../../i18n/index.ts";
+import type { Place } from "../../core/places.ts";
+import { formatKm } from "../../core/present.ts";
+import { LANGUAGE, t } from "../../i18n/index.ts";
+import { searchNote, searchRows, type MapSearch } from "../view/search-view.ts";
 import { addressAt, searchPlaces } from "../../native/geocoder.ts";
 
 /** How long the typing must rest before a search goes out: one search for a word, not a letter. */
@@ -85,4 +89,47 @@ export function useAddress(at: LatLon | null): AddressState {
     return () => controller.abort();
   }, [lat, lon]);
   return state;
+}
+
+/**
+ * The search of a map (G5, and on the map of Manual add, G5b): open or folded, what is typed, the
+ * middle of the map near which it looks (kept by `onCameraChange`), and the rows: the saved places
+ * whose name holds the text, then what the geocoder found. Closing it folds the keyboard and
+ * forgets the text.
+ */
+export function useMapSearch(places: readonly Place[]): MapSearch {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const middle = useRef<readonly [number, number] | null>(null);
+  const near = () =>
+    middle.current === null ? null : { lat: middle.current[1], lon: middle.current[0] };
+  const search = useSearch(typed, near);
+  const words = {
+    saved: t("search.saved"),
+    km: (metres: number) => formatKm(metres, LANGUAGE),
+    searching: t("search.searching"),
+    offline: t("search.offline"),
+    failed: t("search.failed"),
+    nothing: t("search.nothing"),
+  };
+  const rows = open ? searchRows(typed, places, search, near(), words) : [];
+  const close = useCallback(() => {
+    Keyboard.dismiss();
+    setOpen(false);
+    setTyped("");
+  }, []);
+  const show = useCallback(() => setOpen(true), []);
+  const onCameraChange = useCallback((center: readonly [number, number]) => {
+    middle.current = center;
+  }, []);
+  return {
+    open,
+    show,
+    close,
+    typed,
+    type: setTyped,
+    rows,
+    note: searchNote(search, rows, words),
+    onCameraChange,
+  };
 }

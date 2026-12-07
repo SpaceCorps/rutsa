@@ -26,6 +26,9 @@ export function followAfter(event: FollowEvent): Follow {
   return event.type === "gesture" ? "free" : "follow";
 }
 
+/** How close the map comes to what a search found (G5): its street and the houses round it. */
+export const FOUND_ZOOM = 16;
+
 /** How close the map comes to the phone's position: a few streets. */
 export const POSITION_ZOOM = 15;
 

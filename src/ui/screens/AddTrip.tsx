@@ -21,6 +21,7 @@ import { Group } from "../components/Group.tsx";
 import { InlineText } from "../components/InlineText.tsx";
 import { MarksCard } from "../components/RouteCard.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
+import { useMapSearch } from "../hooks/geocode.ts";
 import { usePlaces } from "../hooks/places.ts";
 import { useLastPlace, useTrips } from "../hooks/trips.ts";
 import { GROUP_INSET, HEADER_BUTTON } from "../look.ts";
@@ -71,7 +72,13 @@ export function AddTrip({ store, nav }: { store: TripRepository; nav: Nav }) {
   // The route marked on the map (G4c), and whether the map lies over the form to mark it.
   const [plan, setPlan] = useState<Plan>(NO_PLAN);
   const [marking, setMarking] = useState(false);
-  const closeMarking = useCallback(() => setMarking(false), []);
+  // The search of its map (G5b): held here, since the layer of the map reaches no network.
+  const search = useMapSearch(places);
+  const closeSearch = search.close;
+  const closeMarking = useCallback(() => {
+    closeSearch();
+    setMarking(false);
+  }, [closeSearch]);
   // The names the route gave From and To last, so a name it gave follows it and a typed one stays.
   const [named, setNamed] = useState<{ from: string | null; to: string | null }>({
     from: null,
@@ -312,6 +319,7 @@ export function AddTrip({ store, nav }: { store: TripRepository; nav: Nav }) {
           onClose={closeMarking}
           empty={empty}
           places={places}
+          search={search}
         />
       ) : null}
     </View>
