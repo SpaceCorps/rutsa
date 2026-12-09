@@ -246,6 +246,34 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 10,
+    description: "the restarts of a recording and the gaps they leave",
+    up: async (tx) => {
+      // Each time the app started the recording of a trip again after the phone had ended it
+      // (`Recording.ensure` answers `restarted`; G6, docs/spec.md 15.4): in which segment, when, and
+      // the last position the segment had then (`before_seq`, none when it had none). It waits for
+      // the next position: when that is `GAP_M` or more from `before_seq` (`core/gaps.ts`) it is
+      // kept as `after_seq` and the row is a gap, which the distance does not cross and the driver
+      // answers (`answer`); nearer, the row is deleted. A row still waiting at Pause or Stop goes.
+      await tx.exec(`
+        CREATE TABLE recovery (
+          trip_id TEXT NOT NULL REFERENCES trip (id) ON DELETE CASCADE,
+          seq INTEGER NOT NULL CHECK (seq >= 1),
+          segment INTEGER NOT NULL CHECK (segment >= 1),
+          restarted_at INTEGER NOT NULL,
+          before_seq INTEGER CHECK (before_seq IS NULL OR before_seq >= 1),
+          after_seq INTEGER,
+          answer TEXT CHECK (answer IS NULL OR answer IN ('skip')),
+          -- A gap lies between two positions, the second stored after the first.
+          CHECK (after_seq IS NULL OR (before_seq IS NOT NULL AND after_seq > before_seq)),
+          -- Only a gap is answered.
+          CHECK (answer IS NULL OR after_seq IS NOT NULL),
+          PRIMARY KEY (trip_id, seq)
+        ) STRICT, WITHOUT ROWID
+      `);
+    },
+  },
 ];
 
 /** The version of the tables this build works with. */

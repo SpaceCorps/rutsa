@@ -1,7 +1,11 @@
+import { pieces } from "../../core/gaps.ts";
+
 /**
  * The route of a trip as the map draws it (G2, docs/spec.md 15.4): its stored positions turned into
- * one line per segment, so a pause, which starts a new segment, leaves a gap and adds no straight
- * line across the place where the car was moved (the same rule as the distance, 14.2).
+ * one line per segment, so a pause, which starts a new segment, leaves a hole and adds no straight
+ * line across the place where the car was moved (the same rule as the distance, 14.2). A gap in
+ * the recording (G6, `core/gaps.ts`) cuts a segment the same way: `cuts` are the positions that
+ * begin the recording again after one (`gapCuts`).
  */
 
 /** A place on the map: longitude, then latitude, as MapLibre and GeoJSON take them. */
@@ -38,23 +42,23 @@ function inOrder(points: readonly RoutePoint[]): RoutePoint[] {
 }
 
 /**
- * The lines of a route: the positions of each segment joined in the order they were stored. A
- * segment of one position has no line (its place is still the last position when it is the newest).
+ * The lines of a route: the positions of each segment, or of each part of one between gaps
+ * (`cuts`), joined in the order they were stored. A part of one position has no line (its place is
+ * still the last position when it is the newest).
  */
-export function routeLines(points: readonly RoutePoint[]): RouteLines {
-  const bySegment = new Map<number, [number, number][]>();
-  for (const point of inOrder(points)) {
-    const line = bySegment.get(point.segment) ?? [];
-    line.push([point.lon, point.lat]);
-    bySegment.set(point.segment, line);
-  }
-  const features = [...bySegment.entries()]
-    .sort(([a], [b]) => a - b)
-    .filter(([, coordinates]) => coordinates.length >= 2)
-    .map(([segment, coordinates]) => ({
+export function routeLines(
+  points: readonly RoutePoint[],
+  cuts: ReadonlySet<number> = new Set(),
+): RouteLines {
+  const features = pieces(points, cuts)
+    .filter((piece) => piece.length >= 2)
+    .map((piece) => ({
       type: "Feature" as const,
-      properties: { segment },
-      geometry: { type: "LineString" as const, coordinates },
+      properties: { segment: piece[0]?.segment ?? 1 },
+      geometry: {
+        type: "LineString" as const,
+        coordinates: piece.map((p): [number, number] => [p.lon, p.lat]),
+      },
     }));
   return features.length === 0 ? NO_ROUTE : { type: "FeatureCollection", features };
 }
@@ -82,25 +86,24 @@ export function routeEnds(points: readonly RoutePoint[]): RouteEnds | null {
 }
 
 /**
- * The pauses of a route as lines (G3): from the last position of each segment to the first of the
- * next, where the recording went on. They show where the car stood or was moved, and count for
- * nothing (the distance leaves them out, 14.2); the map draws them thin and dashed.
+ * The pauses of a route as lines (G3), and its gaps (G6, `cuts`): from the last position of each
+ * segment, or part of one, to the first of the next, where the recording went on. They show where
+ * the car stood or was moved, or where nothing recorded, and count for nothing (the distance leaves
+ * them out, 14.2); the map draws them thin and dashed.
  */
-export function pauseLinks(points: readonly RoutePoint[]): RouteLines {
-  const firstOf = new Map<number, RoutePoint>();
-  const lastOf = new Map<number, RoutePoint>();
-  for (const point of inOrder(points)) {
-    if (!firstOf.has(point.segment)) firstOf.set(point.segment, point);
-    lastOf.set(point.segment, point);
-  }
-  const segments = [...firstOf.keys()].sort((a, b) => a - b);
+export function pauseLinks(
+  points: readonly RoutePoint[],
+  cuts: ReadonlySet<number> = new Set(),
+): RouteLines {
+  const parts = pieces(points, cuts);
   const features: RouteLines["features"] = [];
-  for (let i = 1; i < segments.length; i++) {
-    const from = lastOf.get(segments[i - 1]!)!;
-    const to = firstOf.get(segments[i]!)!;
+  for (let i = 1; i < parts.length; i++) {
+    const before = parts[i - 1]!;
+    const from = before[before.length - 1]!;
+    const to = parts[i]![0]!;
     features.push({
       type: "Feature",
-      properties: { segment: segments[i]! },
+      properties: { segment: to.segment },
       geometry: {
         type: "LineString",
         coordinates: [

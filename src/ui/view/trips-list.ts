@@ -23,13 +23,18 @@ export interface ListWords {
   trips: (count: number) => string;
   /** The mark of a trip added by hand (BR-28). */
   manual: string;
+  /** The mark of a trip with a gap in its recording not answered yet (G6). */
+  gap: string;
 }
 
 export interface TripLine {
   id: string;
   /** Its name, else From → To, else its times. */
   title: string;
-  /** Its times when the title is a name or places, and the mark of a trip added by hand. */
+  /**
+   * Its times when the title is a name or places, the mark of a trip added by hand, and of one with
+   * a gap not answered (G6).
+   */
   subtitle: string | null;
   km: string;
 }
@@ -63,11 +68,16 @@ function timesOf(trip: Trip, locale: string, timeZone: string): string {
   return `${start}–${formatClock(trip.endedAt, locale, timeZone)}`;
 }
 
+/** The marks of a trip in its line: added by hand (BR-28), a gap not answered (G6). */
+function marks(trip: Trip, words: ListWords): (string | null)[] {
+  return [trip.source === "manual" ? words.manual : null, trip.openGaps > 0 ? words.gap : null];
+}
+
 /** One trip that ended as a line of the list. */
 export function tripLine(trip: Trip, locale: string, timeZone: string, words: ListWords): TripLine {
   const times = timesOf(trip, locale, timeZone);
   const title = tripTitle(trip);
-  const subtitle = [title === null ? null : times, trip.source === "manual" ? words.manual : null]
+  const subtitle = [title === null ? null : times, ...marks(trip, words)]
     .filter((part) => part !== null)
     .join(" · ");
   return {
@@ -100,10 +110,7 @@ export function recentLine(
       : day === dayBefore(today)
         ? words.yesterday
         : formatShortDate(trip.startedAt, locale, timeZone);
-  const subtitle = [
-    title === null ? dayText : `${dayText} ${times}`,
-    trip.source === "manual" ? words.manual : null,
-  ]
+  const subtitle = [title === null ? dayText : `${dayText} ${times}`, ...marks(trip, words)]
     .filter((part) => part !== null)
     .join(" · ");
   return {

@@ -2,6 +2,7 @@ import { Banner, Text, useTheme, useWords } from "@obop/ui-native";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Keyboard } from "react-native";
 import type { TripDetails } from "../../core/details.ts";
+import { gapCuts, openGaps } from "../../core/gaps.ts";
 import { phoneTimeZone } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t, tp } from "../../i18n/index.ts";
@@ -13,8 +14,10 @@ import { Group } from "../components/Group.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { TripNameInput } from "../components/TripNameInput.tsx";
 import { useNow } from "../hooks/phone.ts";
-import { useMarks, useProgress, useRoute, useTrips } from "../hooks/trips.ts";
+import { useGaps, useMarks, useProgress, useRoute, useTrips } from "../hooks/trips.ts";
 import { MarksCard, RouteCard } from "../components/RouteCard.tsx";
+import { askGap } from "../record/gap-question.ts";
+import { gapTimes } from "../view/gap-view.ts";
 import { DEFAULT_VIEW, showsRoute } from "../view/map-camera.ts";
 import { planOf } from "../view/map-plan.ts";
 import type { Nav } from "../view/router.ts";
@@ -31,7 +34,9 @@ import { PlaceRow } from "../trip-form/PlaceRow.tsx";
  * (under the same header): its name, typed in place, its state, its time without the pauses, its
  * km and when it started or ended (with its day when not today). Under it From and To ("Not
  * given" when empty), then its date and times and how many positions a recorded trip has and how many the
- * distance left out (the kind of a trip is marked in the list, BR-28), then its note (an empty
+ * distance left out (the kind of a trip is marked in the list, BR-28), and each gap in its recording
+ * (G6) with its answer, a banner with Decide over the details while one is not answered; then its
+ * note (an empty
  * block when there is none), at least as high as it is wide. While the trip is open its time, km and
  * positions grow as it records. Back at the left of the header, Edit at the right: the screen is
  * read only until Edit is pressed; then the name, From, To and Note are typed where they stand
@@ -56,6 +61,10 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
   );
   // Its positions, for its route on a map (G3): read as its count is, growing while it records.
   const points = useRoute(store, trip?.source === "recorded" ? trip.id : null, trip?.state ?? null);
+  // The gaps in its recording (G6): cut out of its route, and asked while not answered.
+  const gaps = useGaps(store, trip?.source === "recorded" ? trip.id : null, trip?.state ?? null);
+  // Answered here, hidden at once, before the gaps are read again.
+  const [answered, setAnswered] = useState<readonly number[]>([]);
   // The route a trip added by hand was marked with (G4c), for the same card.
   const marks = useMarks(store, trip?.source === "manual" ? trip.id : null);
   const now = useNow(open ? 1000 : 60_000);
@@ -99,6 +108,9 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
   }
 
   const zone = phoneTimeZone();
+  const openGap = openGaps(gaps).find((gap) => !answered.includes(gap.seq)) ?? null;
+  const ask = (gap: (typeof gaps)[number]) =>
+    askGap(trip.id, gap, (seq) => setAnswered((a) => [...a, seq]));
   const positions =
     progress === null
       ? null
@@ -234,7 +246,11 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
         {/* Its route on a map, a tap opens it over the whole screen (G3); for a trip added by
           hand the route it was marked with (G4c). */}
         {!showsRoute(trip, points.length, marks.length) ? null : trip.source === "recorded" ? (
-          <RouteCard points={points} onOpen={() => nav.push({ name: "route", id: trip.id })} />
+          <RouteCard
+            points={points}
+            cuts={gapCuts(gaps)}
+            onOpen={() => nav.push({ name: "route", id: trip.id })}
+          />
         ) : (
           <MarksCard
             plan={planOf(marks)}
@@ -245,6 +261,14 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
           />
         )}
 
+        {openGap === null ? null : (
+          <Banner
+            tone="warning"
+            title={t("gap.banner", { times: gapTimes(openGap, LANGUAGE, zone) })}
+            action={{ label: t("gap.decide"), onPress: () => ask(openGap) }}
+            testID="trip-gap-banner"
+          />
+        )}
         {deleteFailed ? (
           <Banner tone="danger" title={t("trip.delete.failed")} testID="trip-delete-failed" />
         ) : null}
@@ -283,6 +307,23 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
               <Text tone="muted">{positions ?? ""}</Text>
             </DetailRow>
           ) : null}
+          {gaps.map((gap) => {
+            const waiting = gap.answer === null && !answered.includes(gap.seq);
+            return (
+              <DetailRow
+                key={gap.seq}
+                label={t("trip.gap")}
+                {...(waiting ? { onPress: () => ask(gap) } : {})}
+                testID={`trip-gap-${gap.seq}`}
+              >
+                <Text tone="muted">
+                  {t(waiting ? "trip.gap.open" : "trip.gap.skipped", {
+                    times: gapTimes(gap, LANGUAGE, zone),
+                  })}
+                </Text>
+              </DetailRow>
+            );
+          })}
         </Group>
 
         <NoteCard

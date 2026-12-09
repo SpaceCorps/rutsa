@@ -1,4 +1,5 @@
 import type { TripDetails } from "../core/details.ts";
+import type { GapAnswer } from "../core/gaps.ts";
 import { fillFromPlaces, type Place } from "../core/places.ts";
 import { createRecording, type Ensured, type Recording } from "../core/recording.ts";
 import type { ManualTrip, TripRepository } from "../core/repository.ts";
@@ -95,6 +96,11 @@ export function updateTripDetails(tripId: string, details: TripDetails): Promise
 /** Adds a trip typed by hand (D7), checked before (`core/manual.ts`). */
 export function addManualTrip(input: ManualTrip): Promise<Trip> {
   return change((store) => store.addManualTrip(input));
+}
+
+/** The driver's answer to a gap in a recording (G6): Don't count. */
+export function answerGap(tripId: string, seq: number, answer: GapAnswer): Promise<void> {
+  return change((store) => store.answerGap(tripId, seq, answer));
 }
 
 /** Deletes a trip that ended, with its positions, from its screen (D6). */

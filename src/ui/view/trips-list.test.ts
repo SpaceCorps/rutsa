@@ -16,6 +16,7 @@ const WORDS: ListWords = {
   today: "Today",
   trips: (count) => (count === 1 ? "1 trip" : `${count} trips`),
   manual: "Added by hand",
+  gap: "Gap in recording",
 };
 
 let next = 0;
@@ -35,6 +36,7 @@ const trip = (startIso: string, over: Partial<Trip> = {}): Trip => {
     to: null,
     note: null,
     number: 1,
+    openGaps: 0,
     ...over,
   };
 };
@@ -98,6 +100,16 @@ describe("a line of the list", () => {
       WORDS,
     );
     expect(line.subtitle).not.toContain("Added by hand");
+  });
+
+  test("a trip with a gap in its recording not answered is marked, until it is answered (G6)", () => {
+    const open = trip("2026-11-18T07:30:00Z", { name: "Meeting", openGaps: 1 });
+    expect(tripLine(open, "en", STOCKHOLM, WORDS).subtitle).toBe("08:30–09:15 · Gap in recording");
+    expect(
+      recentLine(open, NOW, "en", STOCKHOLM, { ...WORDS, yesterday: "Yesterday" }).subtitle,
+    ).toBe("Today 08:30–09:15 · Gap in recording");
+    const answered = trip("2026-11-18T07:30:00Z", { name: "Meeting", openGaps: 0 });
+    expect(tripLine(answered, "en", STOCKHOLM, WORDS).subtitle).toBe("08:30–09:15");
   });
 
   test("a trip over midnight ends on the clock of the next day", () => {

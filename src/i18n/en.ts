@@ -31,6 +31,7 @@ export const en = {
   "trips.title": "History",
   "trips.empty": "No trips yet.",
   "trips.manual": "Added by hand",
+  "trips.gap": "Gap in recording",
 
   "home.start": "Start",
   "home.start.hint": "Starts recording a trip",
@@ -122,6 +123,17 @@ export const en = {
   "trip.delete.message": "It is deleted from this phone for good.",
   "trip.delete.failed": "The trip could not be deleted. Try again.",
   "trip.notfound": "This trip is not on this phone any more.",
+  "trip.gap": "Gap",
+  "trip.gap.open": "{times}, not answered",
+  "trip.gap.skipped": "{times}, not counted",
+  "gap.banner": "Recording stopped {times}",
+  "gap.decide": "Decide",
+  "gap.title": "Recording stopped {times}",
+  "gap.message":
+    "The phone ended the app, and this part of the trip was not recorded: {distance} in a straight line. Its km are not counted.",
+  "gap.skip": "Don't count",
+  "gap.later": "Later",
+  "gap.failed": "The answer could not be saved. Try again.",
 
   "manual.title": "Manual add",
   "manual.new": "New",

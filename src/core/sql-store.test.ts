@@ -56,6 +56,7 @@ describe("starting and recording", () => {
       to: null,
       note: null,
       number: 1,
+      openGaps: 0,
     });
     expect(await store.activeTrip()).toEqual(trip);
   });
@@ -652,5 +653,113 @@ describe("reading and deleting", () => {
     await store.pauseTrip(trip.id, T0 + MIN);
     await expect(store.deleteTrip(trip.id)).rejects.toThrow(TripStateError);
     await expect(store.deleteTrip("nobody")).rejects.toThrow(TripNotFound);
+  });
+});
+
+describe("gaps in a recording (G6)", () => {
+  const HOUR = 60 * MIN;
+
+  /** A trip that drove 600 m, then the phone ended the app; it is opened an hour later. */
+  async function stoppedForAnHour() {
+    const trip = await store.startTrip(T0);
+    await store.appendFixes(trip.id, drive(13, 5000, 10));
+    await store.noteRestart(trip.id, T0 + HOUR);
+    return trip;
+  }
+
+  test("the first position far from the last before a restart makes a gap the km do not cross", async () => {
+    const trip = await stoppedForAnHour();
+    // 10 km further on, 600 m more.
+    await store.appendFixes(trip.id, drive(13, 5000, 10, HOUR, 10_000));
+    const [gap, ...more] = await store.gaps(trip.id);
+    expect(more).toEqual([]);
+    expect(gap).toMatchObject({ seq: 1, segment: 1, restartedAt: T0 + HOUR, answer: null });
+    expect(gap?.before.seq).toBe(13);
+    expect(gap?.after.seq).toBe(14);
+    expect(gap?.metres).toBeCloseTo(9400, -1);
+    expect((await store.activeTrip())?.openGaps).toBe(1);
+    expect((await store.progress(trip.id))?.distanceM).toBeCloseTo(1200, -1);
+    const ended = await store.stopTrip(trip.id, T0 + HOUR + MIN);
+    expect(ended.distanceM).toBeCloseTo(1200, -1);
+    expect(ended.openGaps).toBe(1);
+  });
+
+  test("Don't count answers it: the trip is no longer marked, the km stay", async () => {
+    const trip = await stoppedForAnHour();
+    await store.appendFixes(trip.id, drive(13, 5000, 10, HOUR, 10_000));
+    await store.stopTrip(trip.id, T0 + HOUR + MIN);
+    await store.answerGap(trip.id, 1, "skip");
+    expect((await store.gaps(trip.id)).map((g) => g.answer)).toEqual(["skip"]);
+    expect(await store.getTrip(trip.id)).toMatchObject({ openGaps: 0 });
+    await expect(store.answerGap(trip.id, 2, "skip")).rejects.toThrow(TripNotFound);
+  });
+
+  test("a first position near the last one is no gap: the car stood, the km go on as before", async () => {
+    const trip = await stoppedForAnHour();
+    await store.appendFixes(trip.id, drive(13, 5000, 10, HOUR, 700));
+    expect(await store.gaps(trip.id)).toEqual([]);
+    expect((await store.activeTrip())?.openGaps).toBe(0);
+    // 600 m, 100 m across the restart, 600 m.
+    expect((await store.progress(trip.id))?.distanceM).toBeCloseTo(1300, -1);
+  });
+
+  test("a position taken before the restart (a cached one) is not stored and decides nothing", async () => {
+    const trip = await stoppedForAnHour();
+    const cached = { t: T0 + 30 * MIN, lat: north(5000), lon: 18, accuracyM: 20, speedMps: null };
+    expect(await store.appendFixes(trip.id, [cached, ...drive(13, 5000, 10, HOUR, 10_000)])).toBe(
+      13,
+    );
+    const [gap] = await store.gaps(trip.id);
+    expect(gap?.after.t).toBe(T0 + HOUR);
+  });
+
+  test("no gap without a position before the restart in the segment, or after it", async () => {
+    const empty = await store.startTrip(T0);
+    await store.noteRestart(empty.id, T0 + HOUR);
+    await store.appendFixes(empty.id, drive(3, 5000, 10, HOUR, 10_000));
+    expect(await store.gaps(empty.id)).toEqual([]);
+    await store.stopTrip(empty.id, T0 + 2 * HOUR);
+
+    // Opened at the end and stopped at once: whether the car stood or drove is not known.
+    const tail = await store.startTrip(T0 + 3 * HOUR);
+    await store.appendFixes(tail.id, drive(3, 5000, 10, 3 * HOUR));
+    await store.noteRestart(tail.id, T0 + 5 * HOUR);
+    const ended = await store.stopTrip(tail.id, T0 + 5 * HOUR);
+    expect(ended.openGaps).toBe(0);
+    expect(await store.gaps(tail.id)).toEqual([]);
+  });
+
+  test("a restart waiting at Pause is forgotten, and a paused trip notes none", async () => {
+    const trip = await stoppedForAnHour();
+    await store.pauseTrip(trip.id, T0 + HOUR);
+    await store.noteRestart(trip.id, T0 + HOUR + MIN);
+    await store.resumeTrip(trip.id, T0 + 2 * HOUR);
+    await store.appendFixes(trip.id, drive(3, 5000, 10, 2 * HOUR, 10_000));
+    expect(await store.gaps(trip.id)).toEqual([]);
+    expect(await db.all("SELECT * FROM recovery")).toEqual([]);
+  });
+
+  test("a second restart before any position replaces the first", async () => {
+    const trip = await stoppedForAnHour();
+    await store.noteRestart(trip.id, T0 + 2 * HOUR);
+    await store.appendFixes(trip.id, drive(3, 5000, 10, 2 * HOUR, 10_000));
+    const gaps = await store.gaps(trip.id);
+    expect(gaps.map((g) => g.restartedAt)).toEqual([T0 + 2 * HOUR]);
+  });
+
+  test("Restart of the trip clears its gaps with its positions", async () => {
+    const trip = await stoppedForAnHour();
+    await store.appendFixes(trip.id, drive(3, 5000, 10, HOUR, 10_000));
+    await store.restartTrip(trip.id, T0 + 2 * HOUR);
+    expect(await store.gaps(trip.id)).toEqual([]);
+    expect((await store.activeTrip())?.openGaps).toBe(0);
+  });
+
+  test("a gap goes with its trip", async () => {
+    const trip = await stoppedForAnHour();
+    await store.appendFixes(trip.id, drive(3, 5000, 10, HOUR, 10_000));
+    await store.stopTrip(trip.id, T0 + 2 * HOUR);
+    await store.deleteTrip(trip.id);
+    expect(await db.all("SELECT * FROM recovery")).toEqual([]);
   });
 });

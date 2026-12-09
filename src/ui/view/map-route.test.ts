@@ -109,6 +109,35 @@ describe("the pauses of a route (G3)", () => {
   });
 });
 
+describe("a gap in the recording on the map (G6)", () => {
+  const points = [at(1, 1, 59.1), at(2, 1, 59.2), at(3, 1, 59.5), at(4, 1, 59.6)];
+
+  test("cuts the line where the recording went on, as a pause does", () => {
+    const lines = routeLines(points, new Set([3]));
+    expect(lines.features.map((f) => f.geometry.coordinates)).toEqual([
+      [
+        [18, 59.1],
+        [18, 59.2],
+      ],
+      [
+        [18, 59.5],
+        [18, 59.6],
+      ],
+    ]);
+    expect(lines.features.map((f) => f.properties.segment)).toEqual([1, 1]);
+  });
+
+  test("and is drawn across thin and dashed, as a pause", () => {
+    expect(pauseLinks(points, new Set([3])).features.map((f) => f.geometry.coordinates)).toEqual([
+      [
+        [18, 59.2],
+        [18, 59.5],
+      ],
+    ]);
+    expect(pauseLinks(points)).toBe(NO_ROUTE);
+  });
+});
+
 describe("the box round a route (G3)", () => {
   test("none without positions", () => {
     expect(routeBounds([])).toBeNull();

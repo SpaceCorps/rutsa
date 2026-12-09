@@ -1,6 +1,7 @@
 import { Banner, Text, useInsets, useTheme, type BannerTone } from "@obop/ui-native";
 import { useEffect, useRef, useState } from "react";
 import { Alert, useWindowDimensions, View } from "react-native";
+import { gapCuts, openGaps } from "../../core/gaps.ts";
 import { addressLine } from "../../core/geocode.ts";
 import { PlaceNameInvalid, PlaceNameTaken, type Place } from "../../core/places.ts";
 import { deletePlace, savePlace } from "../../native/actions.ts";
@@ -38,8 +39,9 @@ import { RutsaMap, type MapCamera } from "../components/map/RutsaMap.tsx";
 import { Screen } from "../components/Screen.tsx";
 import { useActive, useNow } from "../hooks/phone.ts";
 import { useWatchedPosition } from "../hooks/position.ts";
-import { useLastPlace, useRoute, useTrips } from "../hooks/trips.ts";
+import { useGaps, useLastPlace, useRoute, useTrips } from "../hooks/trips.ts";
 import { GROUP_RADIUS, MAP_BUTTON } from "../look.ts";
+import { askGap } from "../record/gap-question.ts";
 import type { Blocked } from "../record/RecordPanel.tsx";
 import { tOs } from "../system/os-text.ts";
 import {
@@ -55,6 +57,7 @@ import {
   type Follow,
 } from "../view/map-camera.ts";
 import { lastPosition, routeEnds, routeLines, type LngLat } from "../view/map-route.ts";
+import { gapTimes } from "../view/gap-view.ts";
 import type { Warning } from "../view/recording-view.ts";
 import type { Nav } from "../view/router.ts";
 import { recentLine, recentTrips } from "../view/trips-list.ts";
@@ -157,6 +160,14 @@ export function Home({
   // updates while it is seen and location is allowed (`positionSource`), else none.
   const recording = active?.state === "recording";
   const route = useRoute(store, active?.id ?? null, active?.state ?? null);
+  // The gaps in its recording (G6): cut out of its line, and the first not answered on a banner.
+  const gaps = useGaps(store, active?.id ?? null, active?.state ?? null);
+  // Answered here, hidden at once, before the gaps are read again.
+  const [answered, setAnswered] = useState<readonly string[]>([]);
+  const openGap =
+    active === null
+      ? null
+      : (openGaps(gaps).find((gap) => !answered.includes(`${active.id}:${gap.seq}`)) ?? null);
   const source = positionSource({ recording, readiness, seen, inFront });
   const watched = useWatchedPosition(source === "watch");
   const position = source === "trip" ? lastPosition(route) : source === "watch" ? watched : null;
@@ -444,7 +455,7 @@ export function Home({
       <RutsaMap
         style={{ flex: 1 }}
         opening={opening}
-        route={routeLines(route)}
+        route={routeLines(route, gapCuts(gaps))}
         position={position}
         inset={{ top: underBar, bottom: overSheet }}
         cameraRef={camera}
@@ -503,6 +514,21 @@ export function Home({
             title={shown.title}
             {...(shown.action ? { action: shown.action } : {})}
             testID={`warning-${warning?.kind ?? ""}`}
+          />
+        ) : null}
+        {active !== null && openGap !== null ? (
+          // A gap in the recording (G6): asked only when the driver taps Decide.
+          <Banner
+            tone="warning"
+            title={t("gap.banner", { times: gapTimes(openGap, LANGUAGE, zone) })}
+            action={{
+              label: t("gap.decide"),
+              onPress: () =>
+                askGap(active.id, openGap, (seq) =>
+                  setAnswered((a) => [...a, `${active.id}:${seq}`]),
+                ),
+            }}
+            testID="gap-banner"
           />
         ) : null}
         <SearchBar onOpen={search.show} />
@@ -580,6 +606,7 @@ export function Home({
             yesterday: t("day.yesterday"),
             trips: (count) => tp("trips.count", count),
             manual: t("trips.manual"),
+            gap: t("trips.gap"),
           }),
         )}
         onOpen={(id) => nav.push({ name: "trip", id })}

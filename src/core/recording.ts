@@ -101,7 +101,8 @@ export interface Recording {
    * recording that seems stuck) starts them again in any case. When the phone cannot record, the
    * reason is answered and the trip is left as it is (the driver decides, nothing is ended for
    * them). A paused trip, or no trip, gets updates that were left running stopped. An error of the
-   * system is thrown, and the trip is not changed.
+   * system is thrown, and the trip is not changed. A restart is noted in the store first
+   * (`noteRestart`), so a gap it leaves in the recording is found (G6, `gaps.ts`).
    */
   ensure(options?: { force?: boolean }): Promise<Ensured>;
 }
@@ -200,6 +201,9 @@ export function createRecording(deps: {
       }
       const ready = await location.readiness();
       if (ready !== "ready") return { kind: "blocked", trip, reason: ready };
+      // Noted before the start, so no position of the restarted updates comes before it: the
+      // first one after it says whether the recording left a gap (G6, `gaps.ts`).
+      await store.noteRestart(trip.id, now());
       await location.start();
       return { kind: "restarted", trip };
     },

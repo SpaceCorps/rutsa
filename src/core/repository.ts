@@ -1,5 +1,6 @@
 import type { LatLon } from "@obop/trip-core";
 import type { TripDetails } from "./details.ts";
+import type { Gap, GapAnswer } from "./gaps.ts";
 import type { TripProgress } from "./progress.ts";
 import type { NewFix, StoredPoint, Trip } from "./types.ts";
 
@@ -29,9 +30,26 @@ export interface TripRepository {
    * Stores the fixes of one delivery of the location service, in the trip's current segment, after
    * `acceptFixes` (`thin.ts`) has chosen them. Answers how many were stored. A trip that is paused,
    * ended or gone takes none and answers 0: a delivery that arrives after Pause or Stop is not an
-   * error.
+   * error. After a restart of the recording (`noteRestart`) a fix from before it is not stored, and
+   * the first one stored decides whether the restart left a gap (`gaps.ts`).
    */
   appendFixes(tripId: string, fixes: readonly NewFix[]): Promise<number>;
+
+  /**
+   * The app starts the recording of the trip again at `at`, after the phone had ended it
+   * (`Recording.ensure`, G6): kept with the last position of the current segment, to be compared
+   * with the next one. A trip that does not record is left as it is.
+   */
+  noteRestart(tripId: string, at: number): Promise<void>;
+
+  /** The gaps in the recording of a trip (G6), in the order they came; empty when it has none. */
+  gaps(tripId: string): Promise<Gap[]>;
+
+  /**
+   * The driver's answer to a gap (G6): `skip`, Don't count. Throws `TripNotFound` when the trip
+   * has no such gap.
+   */
+  answerGap(tripId: string, seq: number, answer: GapAnswer): Promise<void>;
 
   /** `recording` to `paused`. Throws `TripStateError` from any other state. */
   pauseTrip(tripId: string, at: number): Promise<Trip>;
@@ -46,7 +64,7 @@ export interface TripRepository {
 
   /**
    * `recording` or `paused` to `ended` at `at`; the distance is computed from the stored points,
-   * segment by segment (`analyseTrack` of `@obop/trip-core`). The details typed at Stop (D4b), when
+   * segment by segment and not across a gap (`analyseRecorded`, `analyseTrack` of `@obop/trip-core`). The details typed at Stop (D4b), when
    * given, are stored in the same transaction, trimmed (`details.ts`); a detail that is too long
    * throws `DetailsTooLong` and nothing is changed. Throws `TripStateError` from `ended`.
    */
@@ -54,7 +72,7 @@ export interface TripRepository {
 
   /**
    * Restart: the open trip (`recording` or `paused`) starts again at `at`, as if Start had been
-   * pressed now: its positions and segments are deleted, it records in a new segment 1 from `at`.
+   * pressed now: its positions, segments and gaps are deleted, it records in a new segment 1 from `at`.
    * It stays the same trip: its id, its number (an untitled trip keeps "Untitled trip N", no new
    * number is taken) and its details. Throws `TripStateError` from `ended`, `TripNotFound` when
    * there is none.

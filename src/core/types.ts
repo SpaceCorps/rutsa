@@ -47,6 +47,11 @@ export interface Trip {
    * untitled trip does not change when others are added, named or deleted.
    */
   number: number | null;
+  /**
+   * The gaps in its recording that the driver has not answered yet (G6, `gaps.ts`): History marks
+   * the trip while there is one. 0 for a trip added by hand.
+   */
+  openGaps: number;
 }
 
 /**

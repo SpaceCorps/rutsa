@@ -1,5 +1,6 @@
 import type { LatLon } from "@obop/trip-core";
 import { useEffect, useRef, useState } from "react";
+import type { Gap } from "../../core/gaps.ts";
 import type { TripProgress } from "../../core/progress.ts";
 import { startProgressReader } from "../../core/progress-reader.ts";
 import type { TripRepository } from "../../core/repository.ts";
@@ -116,6 +117,36 @@ export function useRoute(
     });
   }, [store, tripId, state, active]);
   return points;
+}
+
+/**
+ * The gaps in the recording of a trip (G6, `core/gaps.ts`), read as its route is: at once and when
+ * positions are stored or an answer is given, at most every few seconds, not in the background. A
+ * gap is found by the first position after a restart, so the open trip gets one while it records.
+ * Empty without a trip and until they were read.
+ */
+export function useGaps(
+  store: TripRepository,
+  tripId: string | null,
+  state: string | null,
+): readonly Gap[] {
+  const active = useActive();
+  const [gaps, setGaps] = useState<readonly Gap[]>([]);
+  const shownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (shownFor.current !== tripId) setGaps([]);
+    shownFor.current = tripId;
+    return startProgressReader<readonly Gap[]>({
+      id: active ? tripId : null,
+      read: (id) => store.gaps(id),
+      subscribe: onChange,
+      clock: () => Date.now(),
+      set: setGaps,
+      setTimeout: (run, ms) => setTimeout(run, ms),
+      clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    });
+  }, [store, tripId, state, active]);
+  return gaps;
 }
 
 /**

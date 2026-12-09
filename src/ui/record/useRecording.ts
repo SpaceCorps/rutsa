@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
+import { openGaps } from "../../core/gaps.ts";
 import { recordingHealth, type Readiness } from "../../core/liveness.ts";
 import { phoneTimeZone } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
@@ -19,6 +20,7 @@ import { useNow } from "../hooks/phone.ts";
 import { useRegistered, type Check } from "../hooks/recording.ts";
 import { useProgress, useTrips } from "../hooks/trips.ts";
 import { announce } from "../system/announce.ts";
+import { askGap } from "./gap-question.ts";
 import { lastEndedTrip } from "../view/home.ts";
 import {
   buttonsFor,
@@ -175,7 +177,9 @@ export function useRecording({
   };
 
   // Stop asks first, in a dialog of the system. The details of the trip are typed afterwards on
-  // its screen (D6), not at Stop: the window of D4b and its switch went after they were tried.
+  // its screen (D6), not at Stop: the window of D4b and its switch went after they were tried. A
+  // gap in its recording not answered yet is asked once more after it (G6); the trip keeps it,
+  // and History marks it, while it is not answered.
   const confirmStop = (which: "main" | "side", id: string) => {
     Alert.alert(t("home.stop.title"), t("home.stop.message"), [
       { text: t("common.cancel"), style: "cancel" },
@@ -184,8 +188,12 @@ export function useRecording({
         style: "destructive",
         onPress: () =>
           act(which, async () => {
-            await stopTrip(id);
+            const ended = await stopTrip(id);
             announce(t("announce.recording.stopped"));
+            if (ended.openGaps > 0) {
+              const [gap] = openGaps(await store.gaps(id).catch(() => []));
+              if (gap !== undefined) askGap(id, gap);
+            }
           }),
       },
     ]);

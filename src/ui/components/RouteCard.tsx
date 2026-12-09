@@ -49,15 +49,19 @@ function MapCard({
 
 /**
  * The route of a recorded trip on its screen (G3, docs/spec.md 15.4): the map fitted to its
- * positions, its segments in red, its pauses thin and dashed, its start green and its end red. A
- * tap opens the route over the whole screen (`onOpen`), where it moves.
+ * positions, its segments in red, its pauses and the gaps in its recording (G6) thin and dashed,
+ * its start green and its end red. A tap opens the route over the whole screen (`onOpen`), where
+ * it moves.
  */
 export function RouteCard({
   points,
+  cuts,
   onOpen,
 }: {
   /** The stored positions of the trip; the card is shown only with one at least (`showsRoute`). */
   points: readonly RoutePoint[];
+  /** Where gaps cut its recording (`gapCuts`). */
+  cuts?: ReadonlySet<number>;
   onOpen: () => void;
 }) {
   const opening = tripView(points);
@@ -72,9 +76,9 @@ export function RouteCard({
       <RutsaMap
         style={{ flex: 1 }}
         opening={opening}
-        route={routeLines(points)}
+        route={routeLines(points, cuts)}
         ends={routeEnds(points)}
-        pauses={pauseLinks(points)}
+        pauses={pauseLinks(points, cuts)}
         interactive={false}
       />
     </MapCard>

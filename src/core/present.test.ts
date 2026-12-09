@@ -34,6 +34,7 @@ const trip = (startIso: string, distanceM: number | null, minutes = 30): Trip =>
     to: null,
     note: null,
     number: 1,
+    openGaps: 0,
   };
 };
 

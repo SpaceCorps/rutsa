@@ -25,6 +25,7 @@ const trip = (
     to: null,
     note: null,
     number: 1,
+    openGaps: 0,
   };
 };
 

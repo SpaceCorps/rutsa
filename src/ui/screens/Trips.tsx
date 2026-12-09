@@ -38,6 +38,7 @@ export function Trips({ store, nav }: { store: TripRepository; nav: Nav }) {
     today: t("day.today"),
     trips: (count) => tp("trips.count", count),
     manual: t("trips.manual"),
+    gap: t("trips.gap"),
   };
   const sections = tripSections(trips, now, LANGUAGE, phoneTimeZone(), words);
 

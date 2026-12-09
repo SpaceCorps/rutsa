@@ -1,4 +1,5 @@
-import { analyseTrack, type Fix } from "@obop/trip-core";
+import { analyseTrack } from "@obop/trip-core";
+import { pieces } from "./gaps.ts";
 import { lastFixOfSegment } from "./liveness.ts";
 import { signalNote, type SignalNote } from "./signal.ts";
 import type { StoredPoint, Trip } from "./types.ts";
@@ -16,25 +17,29 @@ export interface RecordedAnalysis {
 }
 
 /**
- * `analyseTrack` of `@obop/trip-core` over each segment on its own, summed, so a pause adds no
- * straight line from where the trip paused to where it went on. Each segment is analysed from its
- * own start (`starts`, by segment number; the start of the trip where a segment has none), the
- * same rule `acceptFixes` applied when its positions were stored. Stop takes its distance from
- * here, and the count while a trip records too, so the two are the same.
+ * `analyseTrack` of `@obop/trip-core` over each piece on its own, summed: a segment, or the part
+ * of one after a gap in the recording (`cuts`, `gaps.ts`), so neither a pause nor a gap adds a
+ * straight line from where the recording stopped to where it went on. Each piece is analysed from
+ * the start of its segment (`starts`, by segment number; the start of the trip where a segment has
+ * none), the same rule `acceptFixes` applied when its positions were stored. Stop takes its
+ * distance from here, and the count while a trip records too, so the two are the same.
  */
 export function analyseRecorded(
   points: readonly StoredPoint[],
   starts: ReadonlyMap<number, number>,
   startedAt: number,
+  cuts: ReadonlySet<number> = new Set(),
 ): RecordedAnalysis {
-  const segments = new Map<number, Fix[]>();
-  for (const p of points) {
-    const fixes = segments.get(p.segment) ?? [];
-    fixes.push({ seq: p.seq, t: p.t, lat: p.lat, lon: p.lon, accuracyM: p.accuracyM });
-    segments.set(p.segment, fixes);
-  }
   const sum: RecordedAnalysis = { distanceM: 0, accepted: 0, skippedAccuracy: 0, skippedSpeed: 0 };
-  for (const [segment, fixes] of segments) {
+  for (const piece of pieces(points, cuts)) {
+    const segment = piece[0]?.segment ?? 1;
+    const fixes = piece.map((p) => ({
+      seq: p.seq,
+      t: p.t,
+      lat: p.lat,
+      lon: p.lon,
+      accuracyM: p.accuracyM,
+    }));
     const a = analyseTrack(fixes, { startedAt: starts.get(segment) ?? startedAt });
     sum.distanceM += a.distanceM;
     sum.accepted += a.accepted;
@@ -77,7 +82,8 @@ export interface TripProgress {
 }
 
 /**
- * The count of an open trip from its stored positions and the starts of its segments. The span the
+ * The count of an open trip from its stored positions, the starts of its segments and where gaps
+ * cut its recording (`cuts`, as for `analyseRecorded`). The span the
  * note needs is the newest stored time minus the oldest; the newest position is the one stored
  * last (the highest `seq`).
  *
@@ -87,9 +93,10 @@ export function progressOf(
   trip: Pick<Trip, "startedAt" | "segment" | "state">,
   points: readonly StoredPoint[],
   segments: readonly SegmentTimes[],
+  cuts: ReadonlySet<number> = new Set(),
 ): TripProgress {
   const starts = new Map(segments.map((s) => [s.segment, s.startedAt]));
-  const analysis = analyseRecorded(points, starts, trip.startedAt);
+  const analysis = analyseRecorded(points, starts, trip.startedAt, cuts);
   let closedMs = 0;
   for (const s of segments) {
     if (s.endedAt !== null) closedMs += Math.max(0, s.endedAt - s.startedAt);

@@ -1,6 +1,7 @@
 import { useInsets, useTheme, useWords } from "@obop/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
+import { gapCuts } from "../../core/gaps.ts";
 import { phoneTimeZone } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t } from "../../i18n/index.ts";
@@ -10,7 +11,7 @@ import { endLabel, placeFeatures, type End } from "../view/map-places.ts";
 import { MapButton } from "../components/MapButton.tsx";
 import { RutsaMap } from "../components/map/RutsaMap.tsx";
 import { Screen } from "../components/Screen.tsx";
-import { useMarks, useRoute, useTrips } from "../hooks/trips.ts";
+import { useGaps, useMarks, useRoute, useTrips } from "../hooks/trips.ts";
 import { tripView } from "../view/map-camera.ts";
 import { planFeatures, planOf, planView } from "../view/map-plan.ts";
 import { pauseLinks, routeEnds, routeLines, routeTimes } from "../view/map-route.ts";
@@ -18,8 +19,9 @@ import type { Nav } from "../view/router.ts";
 
 /**
  * The route of a trip over the whole screen (G3, docs/spec.md 15.4), from its card on the trip's
- * screen: the map fitted to its positions, to move and zoom, with its segments, its pauses, its
- * start and its end, and the round Back button at the top left. The route of the open trip grows
+ * screen: the map fitted to its positions, to move and zoom, with its segments, its pauses and the
+ * gaps in its recording (G6), its start and its end, and the round Back button at the top left. The
+ * route of the open trip grows
  * as positions are stored; the camera stays where the driver put it. A tap on the start or the end
  * says which it is, the saved place it is at and when (G4); a tap elsewhere hides it. The edit of
  * a trip on the map (I2) comes here. A trip added by hand shows the route it was marked with (G4c):
@@ -33,6 +35,8 @@ export function TripRoute({ store, nav, id }: { store: TripRepository; nav: Nav;
   const trip = trips.find((x) => x.id === id) ?? null;
   const manual = trip?.source === "manual";
   const points = useRoute(store, manual ? null : (trip?.id ?? null), trip?.state ?? null);
+  // The gaps in its recording (G6), drawn as its pauses are.
+  const cuts = gapCuts(useGaps(store, manual ? null : (trip?.id ?? null), trip?.state ?? null));
   const marks = useMarks(store, manual ? (trip?.id ?? null) : null);
   const plan = planOf(marks);
   const view = manual ? planView(plan) : tripView(points);
@@ -75,7 +79,7 @@ export function TripRoute({ store, nav, id }: { store: TripRepository; nav: Nav;
           opening={opening}
           {...(manual
             ? { plan: planFeatures(plan) }
-            : { route: routeLines(points), ends, pauses: pauseLinks(points) })}
+            : { route: routeLines(points, cuts), ends, pauses: pauseLinks(points, cuts) })}
           inset={{ top: top + theme.space[6], bottom: insets.bottom }}
           places={placeFeatures(places)}
           annotation={annotation}

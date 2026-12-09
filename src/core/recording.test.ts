@@ -403,7 +403,7 @@ describe("the check when the app opens or comes back to the front", () => {
     expect((await recording.ensure()).kind).toBe("restarted");
   });
 
-  test("1 km, the app is ended while the car drives 1.2 km, the app is opened, 1 km more: 3.2 km", async () => {
+  test("1 km, the app is ended while the car drives 1.2 km, the app is opened, 1 km more: 2 km and a gap", async () => {
     const trip = await recording.start();
     // 100 s at 10 m/s: 0 to 1,000 m.
     await storeDelivery(store, drive(21, 0));
@@ -411,12 +411,13 @@ describe("the check when the app opens or comes back to the front", () => {
     // No position for two minutes while the car goes on at 10 m/s; then the driver opens the app.
     clock = T0 + 220_000;
     expect((await recording.ensure()).kind).toBe("restarted");
-    // 2,200 to 3,200 m. The road between the last position before and the first after is counted
-    // as a straight line, at a speed a car can drive.
+    // 2,200 to 3,200 m. The road between the last position before and the first after is not
+    // counted (G6): it is a gap of 1.2 km in a straight line, for the driver to answer.
     await storeDelivery(store, drive(21, 220_000, 2200));
     clock = T0 + 6 * MIN;
     const ended = await recording.stop(trip.id);
-    expect(ended.distanceM).toBeCloseTo(3200, 0);
+    expect(ended.distanceM).toBeCloseTo(2000, 0);
+    expect((await store.gaps(trip.id)).map((g) => Math.round(g.metres))).toEqual([1200]);
   });
 });
 

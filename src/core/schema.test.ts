@@ -23,7 +23,15 @@ describe("migrate", () => {
     expect(await schemaVersion(db)).toBe(0);
     expect(await migrate(db)).toEqual({ from: 0, to: SCHEMA_VERSION });
     expect(await schemaVersion(db)).toBe(SCHEMA_VERSION);
-    expect(await tables(db)).toEqual(["meta", "place", "point", "segment", "trip", "trip_mark"]);
+    expect(await tables(db)).toEqual([
+      "meta",
+      "place",
+      "point",
+      "recovery",
+      "segment",
+      "trip",
+      "trip_mark",
+    ]);
   });
 
   test("a file that is up to date is left as it is, with its trips", async () => {
@@ -367,6 +375,25 @@ describe("the rules of the tables", () => {
     await expect(mark(["t1", 3, 59.35, 181])).rejects.toThrow();
     await db.run("DELETE FROM trip WHERE id = ?", ["t1"]);
     expect(await db.one("SELECT COUNT(*) AS n FROM trip_mark")).toEqual({ n: 0 });
+  });
+
+  test("a restart of a recording: a gap lies between two positions, and only a gap is answered (G6)", async () => {
+    const recovery = (values: SqlValue[]) =>
+      db.run(
+        "INSERT INTO recovery (trip_id, seq, segment, restarted_at, before_seq, after_seq, answer) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        values,
+      );
+    await expect(recovery(["nobody", 1, 1, 1_000, 3, null, null])).rejects.toThrow();
+    await trip({});
+    await recovery(["t1", 1, 1, 1_000, null, null, null]);
+    await expect(recovery(["t1", 1, 1, 2_000, 3, null, null])).rejects.toThrow();
+    await expect(recovery(["t1", 2, 1, 2_000, null, 4, null])).rejects.toThrow();
+    await expect(recovery(["t1", 2, 1, 2_000, 4, 4, null])).rejects.toThrow();
+    await expect(recovery(["t1", 2, 1, 2_000, 3, null, "skip"])).rejects.toThrow();
+    await expect(recovery(["t1", 2, 1, 2_000, 3, 4, "drove"])).rejects.toThrow();
+    await recovery(["t1", 2, 1, 2_000, 3, 4, "skip"]);
+    await db.run("DELETE FROM trip WHERE id = ?", ["t1"]);
+    expect(await db.one("SELECT COUNT(*) AS n FROM recovery")).toEqual({ n: 0 });
   });
 
   test("a setting is kept once per key and always has a value", async () => {
