@@ -46,10 +46,13 @@ export interface TripRepository {
   gaps(tripId: string): Promise<Gap[]>;
 
   /**
-   * The driver's answer to a gap (G6): `skip`, Don't count. Throws `TripNotFound` when the trip
-   * has no such gap.
+   * The driver's answer to a gap (G6): `skip`, Don't count; `marked` (G6b), the way across it
+   * through `way`, the points marked between its two positions (none: the straight line), whose
+   * length is counted in the trip. An answer replaces the one before, and a trip that ended has its
+   * distance counted again with it. Throws `TripNotFound` when the trip has no such gap, and
+   * `RangeError` for a way longer than a trip added by hand may be (`MAX_KM`).
    */
-  answerGap(tripId: string, seq: number, answer: GapAnswer): Promise<void>;
+  answerGap(tripId: string, seq: number, answer: GapAnswer, way?: readonly LatLon[]): Promise<void>;
 
   /** `recording` to `paused`. Throws `TripStateError` from any other state. */
   pauseTrip(tripId: string, at: number): Promise<Trip>;

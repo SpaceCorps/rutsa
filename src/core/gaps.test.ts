@@ -1,5 +1,15 @@
 import { describe, expect, test } from "vite-plus/test";
-import { GAP_M, gapCuts, isGap, openGaps, pieces } from "./gaps.ts";
+import {
+  GAP_M,
+  gapCuts,
+  gapMeters,
+  isGap,
+  markedMeters,
+  openGaps,
+  pieces,
+  wayLine,
+  wayTooLong,
+} from "./gaps.ts";
 
 /** About 0.00001 degrees of latitude are 1.11 m. */
 const north = (metres: number) => ({ lat: 59 + metres / 111_195, lon: 18 });
@@ -38,5 +48,30 @@ describe("a gap in a recording (G6)", () => {
     ];
     expect([...gapCuts(gaps)]).toEqual([14, 40]);
     expect(openGaps(gaps)).toEqual([gaps[0]]);
+  });
+});
+
+describe("the way marked across a gap (G6b)", () => {
+  const gap = (answer: "skip" | "marked" | null, way: { lat: number; lon: number }[] = []) => ({
+    before: north(0),
+    after: north(1000),
+    way,
+    answer,
+  });
+
+  test("goes from the last position before it through the points marked to the first after it", () => {
+    expect(wayLine(gap("marked", [north(400)]))).toEqual([north(0), north(400), north(1000)]);
+  });
+
+  test("adds its length to the trip only when marked", () => {
+    expect(gapMeters(gap("marked"))).toBeCloseTo(1000, 0);
+    expect(gapMeters(gap("skip"))).toBe(0);
+    expect(gapMeters(gap(null))).toBe(0);
+    expect(markedMeters([gap("marked"), gap("skip"), gap("marked")])).toBeCloseTo(2000, 0);
+  });
+
+  test("is too long past the 2,000 km of a trip added by hand", () => {
+    expect(wayTooLong(gap("marked"))).toBe(false);
+    expect(wayTooLong(gap("marked", [{ lat: 40, lon: 18 }]))).toBe(true);
   });
 });

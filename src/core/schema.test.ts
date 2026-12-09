@@ -24,6 +24,7 @@ describe("migrate", () => {
     expect(await migrate(db)).toEqual({ from: 0, to: SCHEMA_VERSION });
     expect(await schemaVersion(db)).toBe(SCHEMA_VERSION);
     expect(await tables(db)).toEqual([
+      "gap_mark",
       "meta",
       "place",
       "point",
@@ -220,6 +221,30 @@ describe("migrate", () => {
     ]);
   });
 
+  test("a file of version 10 keeps its gaps and their answers, and gets the table of marked ways", async () => {
+    const db = memoryDb();
+    await migrate(db, MIGRATIONS.slice(0, 10));
+    await db.run(
+      "INSERT INTO trip (id, state, source, started_at, segment) VALUES ('t', 'recording', 'recorded', 1000, 1)",
+    );
+    await db.run(
+      "INSERT INTO recovery (trip_id, seq, segment, restarted_at, before_seq, after_seq, answer) VALUES ('t', 1, 1, 2000, 3, 4, 'skip'), ('t', 2, 1, 3000, 9, NULL, NULL)",
+    );
+    expect(await migrate(db)).toEqual({ from: 10, to: SCHEMA_VERSION });
+    expect(
+      await db.all("SELECT seq, before_seq, after_seq, answer FROM recovery ORDER BY seq"),
+    ).toEqual([
+      { seq: 1, before_seq: 3, after_seq: 4, answer: "skip" },
+      { seq: 2, before_seq: 9, after_seq: null, answer: null },
+    ]);
+    await db.run("UPDATE recovery SET answer = 'marked' WHERE seq = 1");
+    await db.run(
+      "INSERT INTO gap_mark (trip_id, gap_seq, seq, lat, lon) VALUES ('t', 1, 1, 59.3, 18)",
+    );
+    await db.run("DELETE FROM recovery WHERE seq = 1");
+    expect(await db.all("SELECT * FROM gap_mark")).toEqual([]);
+  });
+
   test("two trips cannot have the same number", async () => {
     const db = memoryDb();
     await migrate(db);
@@ -392,8 +417,19 @@ describe("the rules of the tables", () => {
     await expect(recovery(["t1", 2, 1, 2_000, 3, null, "skip"])).rejects.toThrow();
     await expect(recovery(["t1", 2, 1, 2_000, 3, 4, "drove"])).rejects.toThrow();
     await recovery(["t1", 2, 1, 2_000, 3, 4, "skip"]);
+    await recovery(["t1", 3, 1, 3_000, 5, 6, "marked"]);
+    const mark = (values: SqlValue[]) =>
+      db.run(
+        "INSERT INTO gap_mark (trip_id, gap_seq, seq, lat, lon) VALUES (?, ?, ?, ?, ?)",
+        values,
+      );
+    await mark(["t1", 3, 1, 59.33, 18.06]);
+    await expect(mark(["t1", 9, 1, 59.33, 18.06])).rejects.toThrow();
+    await expect(mark(["t1", 3, 1, 59.34, 18.06])).rejects.toThrow();
+    await expect(mark(["t1", 3, 2, 91, 18.06])).rejects.toThrow();
     await db.run("DELETE FROM trip WHERE id = ?", ["t1"]);
     expect(await db.one("SELECT COUNT(*) AS n FROM recovery")).toEqual({ n: 0 });
+    expect(await db.one("SELECT COUNT(*) AS n FROM gap_mark")).toEqual({ n: 0 });
   });
 
   test("a setting is kept once per key and always has a value", async () => {

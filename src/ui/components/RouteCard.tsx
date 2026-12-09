@@ -5,7 +5,8 @@ import { t } from "../../i18n/index.ts";
 import { GROUP_RADIUS } from "../look.ts";
 import { tripView, type View as MapView } from "../view/map-camera.ts";
 import { planFeatures, planView, type Plan } from "../view/map-plan.ts";
-import { pauseLinks, routeEnds, routeLines, type RoutePoint } from "../view/map-route.ts";
+import { gapRoute } from "../view/gap-view.ts";
+import { routeEnds, type RoutePoint } from "../view/map-route.ts";
 import { RutsaMap } from "./map/RutsaMap.tsx";
 
 /** The height of the card, in dp: the route readable, the details of the trip still under it. */
@@ -49,23 +50,25 @@ function MapCard({
 
 /**
  * The route of a recorded trip on its screen (G3, docs/spec.md 15.4): the map fitted to its
- * positions, its segments in red, its pauses and the gaps in its recording (G6) thin and dashed,
+ * positions, its segments in red with the ways marked across gaps (G6b), its pauses and the gaps
+ * in its recording without a way (G6) thin and dashed,
  * its start green and its end red. A tap opens the route over the whole screen (`onOpen`), where
  * it moves.
  */
 export function RouteCard({
   points,
-  cuts,
+  gaps = [],
   onOpen,
 }: {
   /** The stored positions of the trip; the card is shown only with one at least (`showsRoute`). */
   points: readonly RoutePoint[];
-  /** Where gaps cut its recording (`gapCuts`). */
-  cuts?: ReadonlySet<number>;
+  /** The gaps in its recording (G6), and the ways marked across them (G6b). */
+  gaps?: Parameters<typeof gapRoute>[1];
   onOpen: () => void;
 }) {
   const opening = tripView(points);
   if (opening === null) return null;
+  const { route, pauses } = gapRoute(points, gaps);
   return (
     <MapCard
       label={t("trip.route.card")}
@@ -76,9 +79,9 @@ export function RouteCard({
       <RutsaMap
         style={{ flex: 1 }}
         opening={opening}
-        route={routeLines(points, cuts)}
+        route={route}
         ends={routeEnds(points)}
-        pauses={pauseLinks(points, cuts)}
+        pauses={pauses}
         interactive={false}
       />
     </MapCard>

@@ -1,7 +1,7 @@
 import { Banner, Text, useInsets, useTheme, type BannerTone } from "@obop/ui-native";
 import { useEffect, useRef, useState } from "react";
 import { Alert, useWindowDimensions, View } from "react-native";
-import { gapCuts, openGaps } from "../../core/gaps.ts";
+import { openGaps } from "../../core/gaps.ts";
 import { addressLine } from "../../core/geocode.ts";
 import { PlaceNameInvalid, PlaceNameTaken, type Place } from "../../core/places.ts";
 import { deletePlace, savePlace } from "../../native/actions.ts";
@@ -56,8 +56,8 @@ import {
   positionSource,
   type Follow,
 } from "../view/map-camera.ts";
-import { lastPosition, routeEnds, routeLines, type LngLat } from "../view/map-route.ts";
-import { gapTimes } from "../view/gap-view.ts";
+import { lastPosition, routeEnds, type LngLat } from "../view/map-route.ts";
+import { gapRoute, gapTimes } from "../view/gap-view.ts";
 import type { Warning } from "../view/recording-view.ts";
 import type { Nav } from "../view/router.ts";
 import { recentLine, recentTrips } from "../view/trips-list.ts";
@@ -455,7 +455,7 @@ export function Home({
       <RutsaMap
         style={{ flex: 1 }}
         opening={opening}
-        route={routeLines(route, gapCuts(gaps))}
+        route={gapRoute(route, gaps).route}
         position={position}
         inset={{ top: underBar, bottom: overSheet }}
         cameraRef={camera}
@@ -524,9 +524,10 @@ export function Home({
             action={{
               label: t("gap.decide"),
               onPress: () =>
-                askGap(active.id, openGap, (seq) =>
-                  setAnswered((a) => [...a, `${active.id}:${seq}`]),
-                ),
+                askGap(active.id, openGap, {
+                  onAnswered: (seq) => setAnswered((a) => [...a, `${active.id}:${seq}`]),
+                  onMark: (seq) => nav.push({ name: "gap", id: active.id, seq }),
+                }),
             }}
             testID="gap-banner"
           />

@@ -1,6 +1,6 @@
 import { distanceMeters, type LatLon } from "@obop/trip-core";
 import { cleanDetails, type StoredDetails } from "./details.ts";
-import { isGap, type Gap } from "./gaps.ts";
+import { gapCuts, isGap, markedMeters, wayTooLong, type Gap } from "./gaps.ts";
 import { analyseRecorded, progressOf, type SegmentTimes } from "./progress.ts";
 import {
   TripAlreadyActive,
@@ -168,16 +168,75 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
   const readStarts = async (q: SqlTx, tripId: string): Promise<Map<number, number>> =>
     new Map((await readSegments(q, tripId)).map((s) => [s.segment, s.startedAt]));
 
-  /** The positions that begin the recording again after a gap (G6): the distance does not cross them. */
-  const readCuts = async (q: SqlTx, tripId: string): Promise<Set<number>> =>
-    new Set(
-      (
-        await q.all<{ after_seq: number }>(
-          "SELECT after_seq FROM recovery WHERE trip_id = ? AND after_seq IS NOT NULL",
-          [tripId],
-        )
-      ).map((r) => r.after_seq),
+  /**
+   * The gaps in the recording of a trip (G6), with the way marked across each (G6b). Their two
+   * positions are taken from `points` when the caller has read them all, else read one by one.
+   */
+  const readGaps = async (
+    q: SqlTx,
+    tripId: string,
+    points?: readonly StoredPoint[],
+  ): Promise<Gap[]> => {
+    const rows = await q.all<{
+      seq: number;
+      segment: number;
+      restarted_at: number;
+      before_seq: number;
+      after_seq: number;
+      answer: string | null;
+    }>(
+      `SELECT seq, segment, restarted_at, before_seq, after_seq, answer FROM recovery
+        WHERE trip_id = ? AND after_seq IS NOT NULL ORDER BY seq`,
+      [tripId],
     );
+    if (rows.length === 0) return [];
+    const bySeq = points === undefined ? null : new Map(points.map((p) => [p.seq, p]));
+    const point = async (seq: number): Promise<StoredPoint | null> => {
+      if (bySeq !== null) return bySeq.get(seq) ?? null;
+      const row = await q.one<PointRow>(
+        `SELECT ${POINT_COLUMNS} FROM point WHERE trip_id = ? AND seq = ?`,
+        [tripId, seq],
+      );
+      return row ? toPoint(row) : null;
+    };
+    const marks = await q.all<{ gap_seq: number; lat: number; lon: number }>(
+      "SELECT gap_seq, lat, lon FROM gap_mark WHERE trip_id = ? ORDER BY gap_seq, seq",
+      [tripId],
+    );
+    const gaps: Gap[] = [];
+    for (const row of rows) {
+      const before = await point(row.before_seq);
+      const after = await point(row.after_seq);
+      if (before === null || after === null) continue;
+      gaps.push({
+        seq: row.seq,
+        segment: row.segment,
+        restartedAt: row.restarted_at,
+        before,
+        after,
+        metres: distanceMeters(before, after),
+        answer: row.answer === "skip" || row.answer === "marked" ? row.answer : null,
+        way: marks.filter((m) => m.gap_seq === row.seq).map(({ lat, lon }) => ({ lat, lon })),
+      });
+    }
+    return gaps;
+  };
+
+  /**
+   * The distance of a recorded trip: its pieces, not across a gap (G6), whose straight line is not
+   * the road, plus the ways marked across gaps (G6b). Stop and the count while it records agree.
+   */
+  const countRecorded = async (q: SqlTx, trip: Trip): Promise<number> => {
+    const points = await readPoints(q, trip.id);
+    const gaps = await readGaps(q, trip.id, points);
+    const { distanceM } = analyseRecorded(
+      points,
+      await readStarts(q, trip.id),
+      trip.startedAt,
+      gapCuts(gaps),
+    );
+    return distanceM + markedMeters(gaps);
+  };
 
   /** A restart still waiting for its next position is no gap once the segment ends (G6). */
   const dropWaiting = (q: SqlTx, tripId: string) =>
@@ -310,13 +369,7 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
         if (trip.state === "ended") throw new TripStateError(tripId, trip.state, "stopped");
         // Checked before anything is written: a detail that is too long stops nothing.
         const typed = details === undefined ? null : cleanDetails(details);
-        // Not across a gap (G6): its straight line is not the road, the driver answers it.
-        const { distanceM } = analyseRecorded(
-          await readPoints(tx, tripId),
-          await readStarts(tx, tripId),
-          trip.startedAt,
-          await readCuts(tx, tripId),
-        );
+        const distanceM = await countRecorded(tx, trip);
         await dropWaiting(tx, tripId);
         // A clock set back during the trip must not leave an end before the start.
         const endedAt = Math.max(at, trip.startedAt);
@@ -448,11 +501,12 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
       db.transaction(async (tx) => {
         const trip = await readTrip(tx, tripId);
         if (!trip) return null;
+        const points = await readPoints(tx, tripId);
         return progressOf(
           trip,
-          await readPoints(tx, tripId),
+          points,
           await readSegments(tx, tripId),
-          await readCuts(tx, tripId),
+          await readGaps(tx, tripId, points),
         );
       }),
 
@@ -473,57 +527,38 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
         );
       }),
 
-    gaps: (tripId) =>
-      db.transaction(async (tx) => {
-        const rows = await tx.all<{
-          seq: number;
-          segment: number;
-          restarted_at: number;
-          before_seq: number;
-          after_seq: number;
-          answer: string | null;
-        }>(
-          `SELECT seq, segment, restarted_at, before_seq, after_seq, answer FROM recovery
-            WHERE trip_id = ? AND after_seq IS NOT NULL ORDER BY seq`,
-          [tripId],
-        );
-        const point = async (seq: number) => {
-          const row = await tx.one<PointRow>(
-            `SELECT ${POINT_COLUMNS} FROM point WHERE trip_id = ? AND seq = ?`,
-            [tripId, seq],
-          );
-          return row ? toPoint(row) : null;
-        };
-        const gaps: Gap[] = [];
-        for (const row of rows) {
-          const before = await point(row.before_seq);
-          const after = await point(row.after_seq);
-          if (before === null || after === null) continue;
-          gaps.push({
-            seq: row.seq,
-            segment: row.segment,
-            restartedAt: row.restarted_at,
-            before,
-            after,
-            metres: distanceMeters(before, after),
-            answer: row.answer === "skip" ? "skip" : null,
-          });
-        }
-        return gaps;
-      }),
+    gaps: (tripId) => db.transaction((tx) => readGaps(tx, tripId)),
 
-    answerGap: (tripId, seq, answer) =>
+    answerGap: (tripId, seq, answer, way = []) =>
       db.transaction(async (tx) => {
-        const gap = await tx.one<{ seq: number }>(
-          "SELECT seq FROM recovery WHERE trip_id = ? AND seq = ? AND after_seq IS NOT NULL",
-          [tripId, seq],
-        );
+        const trip = await mustRead(tx, tripId);
+        const gap = (await readGaps(tx, tripId)).find((g) => g.seq === seq);
         if (!gap) throw new TripNotFound(tripId);
+        const marked = answer === "marked" ? way : [];
+        if (wayTooLong({ ...gap, way: marked })) {
+          throw new RangeError("The way across a gap is longer than a trip may be");
+        }
         await tx.run("UPDATE recovery SET answer = ? WHERE trip_id = ? AND seq = ?", [
           answer,
           tripId,
           seq,
         ]);
+        // The way marked before, if any, is replaced; a point off the Earth is refused by the
+        // table (schema.ts), and the answer with it.
+        await tx.run("DELETE FROM gap_mark WHERE trip_id = ? AND gap_seq = ?", [tripId, seq]);
+        for (const [i, at] of marked.entries()) {
+          await tx.run(
+            "INSERT INTO gap_mark (trip_id, gap_seq, seq, lat, lon) VALUES (?, ?, ?, ?, ?)",
+            [tripId, seq, i + 1, at.lat, at.lon],
+          );
+        }
+        // A trip that ended keeps its distance: counted again with the answer (G6b).
+        if (trip.state === "ended") {
+          await tx.run("UPDATE trip SET distance_m = ? WHERE id = ?", [
+            await countRecorded(tx, trip),
+            tripId,
+          ]);
+        }
       }),
 
     deleteTrip: (tripId) =>

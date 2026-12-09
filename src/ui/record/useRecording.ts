@@ -192,7 +192,9 @@ export function useRecording({
             announce(t("announce.recording.stopped"));
             if (ended.openGaps > 0) {
               const [gap] = openGaps(await store.gaps(id).catch(() => []));
-              if (gap !== undefined) askGap(id, gap);
+              if (gap !== undefined) {
+                askGap(id, gap, { onMark: (seq) => nav.push({ name: "gap", id, seq }) });
+              }
             }
           }),
       },

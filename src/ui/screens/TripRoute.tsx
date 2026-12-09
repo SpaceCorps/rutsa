@@ -1,7 +1,6 @@
 import { useInsets, useTheme, useWords } from "@obop/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
-import { gapCuts } from "../../core/gaps.ts";
 import { phoneTimeZone } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t } from "../../i18n/index.ts";
@@ -14,7 +13,8 @@ import { Screen } from "../components/Screen.tsx";
 import { useGaps, useMarks, useRoute, useTrips } from "../hooks/trips.ts";
 import { tripView } from "../view/map-camera.ts";
 import { planFeatures, planOf, planView } from "../view/map-plan.ts";
-import { pauseLinks, routeEnds, routeLines, routeTimes } from "../view/map-route.ts";
+import { gapRoute } from "../view/gap-view.ts";
+import { routeEnds, routeTimes } from "../view/map-route.ts";
 import type { Nav } from "../view/router.ts";
 
 /**
@@ -36,7 +36,8 @@ export function TripRoute({ store, nav, id }: { store: TripRepository; nav: Nav;
   const manual = trip?.source === "manual";
   const points = useRoute(store, manual ? null : (trip?.id ?? null), trip?.state ?? null);
   // The gaps in its recording (G6), drawn as its pauses are.
-  const cuts = gapCuts(useGaps(store, manual ? null : (trip?.id ?? null), trip?.state ?? null));
+  const gaps = useGaps(store, manual ? null : (trip?.id ?? null), trip?.state ?? null);
+  const lines = gapRoute(points, gaps);
   const marks = useMarks(store, manual ? (trip?.id ?? null) : null);
   const plan = planOf(marks);
   const view = manual ? planView(plan) : tripView(points);
@@ -79,7 +80,7 @@ export function TripRoute({ store, nav, id }: { store: TripRepository; nav: Nav;
           opening={opening}
           {...(manual
             ? { plan: planFeatures(plan) }
-            : { route: routeLines(points, cuts), ends, pauses: pauseLinks(points, cuts) })}
+            : { route: lines.route, ends, pauses: lines.pauses })}
           inset={{ top: top + theme.space[6], bottom: insets.bottom }}
           places={placeFeatures(places)}
           annotation={annotation}

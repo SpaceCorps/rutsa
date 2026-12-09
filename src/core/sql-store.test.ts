@@ -763,3 +763,85 @@ describe("gaps in a recording (G6)", () => {
     expect(await db.all("SELECT * FROM recovery")).toEqual([]);
   });
 });
+
+describe("the way marked across a gap (G6b)", () => {
+  const HOUR = 60 * MIN;
+  /** About 0.00001 degrees of longitude at 59° are 0.57 m. */
+  const east = (metres: number) => 18 + metres / (111_195 * Math.cos((59 * Math.PI) / 180));
+
+  /** 600 m, a gap of 9.4 km straight north, 600 m more. */
+  async function withGap() {
+    const trip = await store.startTrip(T0);
+    await store.appendFixes(trip.id, drive(13, 5000, 10));
+    await store.noteRestart(trip.id, T0 + HOUR);
+    await store.appendFixes(trip.id, drive(13, 5000, 10, HOUR, 10_000));
+    return trip;
+  }
+
+  test("counts its line in the trip while it records and at Stop, and keeps its points", async () => {
+    const trip = await withGap();
+    // Through a point 2 km east of the middle of the gap: two sides of 5.1 km.
+    const way = [{ lat: north(5300), lon: east(2000) }];
+    await store.answerGap(trip.id, 1, "marked", way);
+    const [gap] = await store.gaps(trip.id);
+    expect(gap?.answer).toBe("marked");
+    expect(gap?.way).toEqual(way);
+    const side = Math.hypot(4700, 2000);
+    expect((await store.progress(trip.id))?.distanceM).toBeCloseTo(1200 + 2 * side, -1);
+    expect((await store.activeTrip())?.openGaps).toBe(0);
+    const ended = await store.stopTrip(trip.id, T0 + HOUR + MIN);
+    expect(ended.distanceM).toBeCloseTo(1200 + 2 * side, -1);
+  });
+
+  test("without points on the way it counts the straight line", async () => {
+    const trip = await withGap();
+    await store.stopTrip(trip.id, T0 + HOUR + MIN);
+    await store.answerGap(trip.id, 1, "marked");
+    expect((await store.getTrip(trip.id))?.distanceM).toBeCloseTo(1200 + 9400, -1);
+  });
+
+  test("an answer after Stop counts the trip again, and Don't count takes the way out again", async () => {
+    const trip = await withGap();
+    await store.stopTrip(trip.id, T0 + HOUR + MIN);
+    expect((await store.getTrip(trip.id))?.distanceM).toBeCloseTo(1200, -1);
+    await store.answerGap(trip.id, 1, "marked", [{ lat: north(5300), lon: east(2000) }]);
+    expect((await store.getTrip(trip.id))?.distanceM).toBeGreaterThan(11_000);
+    await store.answerGap(trip.id, 1, "skip");
+    expect((await store.getTrip(trip.id))?.distanceM).toBeCloseTo(1200, -1);
+    const [gap] = await store.gaps(trip.id);
+    expect(gap).toMatchObject({ answer: "skip", way: [] });
+  });
+
+  test("a new way replaces the one before", async () => {
+    const trip = await withGap();
+    await store.answerGap(trip.id, 1, "marked", [
+      { lat: north(3000), lon: east(500) },
+      { lat: north(6000), lon: east(500) },
+    ]);
+    await store.answerGap(trip.id, 1, "marked", [{ lat: north(5000), lon: east(100) }]);
+    expect((await store.gaps(trip.id))[0]?.way).toEqual([{ lat: north(5000), lon: east(100) }]);
+  });
+
+  test("a way longer than 2,000 km, or a point off the Earth, is refused and nothing changes", async () => {
+    const trip = await withGap();
+    await expect(store.answerGap(trip.id, 1, "marked", [{ lat: 40, lon: 18 }])).rejects.toThrow(
+      RangeError,
+    );
+    await expect(store.answerGap(trip.id, 1, "marked", [{ lat: 91, lon: 18 }])).rejects.toThrow();
+    expect((await store.gaps(trip.id))[0]).toMatchObject({ answer: null, way: [] });
+  });
+
+  test("the way goes with its trip, and with Restart of the trip", async () => {
+    const trip = await withGap();
+    await store.answerGap(trip.id, 1, "marked", [{ lat: north(5000), lon: east(100) }]);
+    await store.restartTrip(trip.id, T0 + 2 * HOUR);
+    expect(await db.all("SELECT * FROM gap_mark")).toEqual([]);
+    const other = await store.stopTrip(trip.id, T0 + 2 * HOUR);
+    await store.deleteTrip(other.id);
+    const again = await withGap();
+    await store.answerGap(again.id, 1, "marked", [{ lat: north(5000), lon: east(100) }]);
+    await store.stopTrip(again.id, T0 + 2 * HOUR);
+    await store.deleteTrip(again.id);
+    expect(await db.all("SELECT * FROM gap_mark")).toEqual([]);
+  });
+});

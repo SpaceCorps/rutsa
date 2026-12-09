@@ -2,8 +2,8 @@ import { Banner, Text, useTheme, useWords } from "@obop/ui-native";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Keyboard } from "react-native";
 import type { TripDetails } from "../../core/details.ts";
-import { gapCuts, openGaps } from "../../core/gaps.ts";
-import { phoneTimeZone } from "../../core/present.ts";
+import { gapMeters, openGaps } from "../../core/gaps.ts";
+import { formatKm, phoneTimeZone } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t, tp } from "../../i18n/index.ts";
 import { Screen } from "../components/Screen.tsx";
@@ -110,7 +110,10 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
   const zone = phoneTimeZone();
   const openGap = openGaps(gaps).find((gap) => !answered.includes(gap.seq)) ?? null;
   const ask = (gap: (typeof gaps)[number]) =>
-    askGap(trip.id, gap, (seq) => setAnswered((a) => [...a, seq]));
+    askGap(trip.id, gap, {
+      onAnswered: (seq) => setAnswered((a) => [...a, seq]),
+      onMark: (seq) => nav.push({ name: "gap", id: trip.id, seq }),
+    });
   const positions =
     progress === null
       ? null
@@ -248,7 +251,7 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
         {!showsRoute(trip, points.length, marks.length) ? null : trip.source === "recorded" ? (
           <RouteCard
             points={points}
-            cuts={gapCuts(gaps)}
+            gaps={gaps}
             onOpen={() => nav.push({ name: "route", id: trip.id })}
           />
         ) : (
@@ -308,19 +311,25 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
             </DetailRow>
           ) : null}
           {gaps.map((gap) => {
-            const waiting = gap.answer === null && !answered.includes(gap.seq);
+            const times = gapTimes(gap, LANGUAGE, zone);
+            const text =
+              gap.answer === "marked"
+                ? t("trip.gap.marked", {
+                    times,
+                    distance: formatKm(gapMeters(gap), LANGUAGE),
+                  })
+                : gap.answer === "skip" || answered.includes(gap.seq)
+                  ? t("trip.gap.skipped", { times })
+                  : t("trip.gap.open", { times });
+            // A tap asks again, also to change an answer (G6b).
             return (
               <DetailRow
                 key={gap.seq}
                 label={t("trip.gap")}
-                {...(waiting ? { onPress: () => ask(gap) } : {})}
+                onPress={() => ask(gap)}
                 testID={`trip-gap-${gap.seq}`}
               >
-                <Text tone="muted">
-                  {t(waiting ? "trip.gap.open" : "trip.gap.skipped", {
-                    times: gapTimes(gap, LANGUAGE, zone),
-                  })}
-                </Text>
+                <Text tone="muted">{text}</Text>
               </DetailRow>
             );
           })}

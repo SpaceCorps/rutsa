@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { lineMeters } from "../../core/route-line.ts";
 import {
+  addVia,
   endNames,
   markNext,
   NO_PLAN,
@@ -11,6 +12,7 @@ import {
   planView,
   refillEnds,
   undoMark,
+  undoVia,
   planBounds,
   planFeatures,
   planLine,
@@ -286,6 +288,34 @@ describe("a point set from the search of Manual add (G5b)", () => {
     expect(refillEnds({ from: "Office Depot", to: "Client AB" }, before, named)).toEqual({
       from: "Office Depot",
       to: "Client AB",
+    });
+  });
+});
+
+describe("the way across a gap (G6b)", () => {
+  const gap = { from: [18, 59.2] as LngLat, via: [] as LngLat[], to: [18, 59.5] as LngLat };
+
+  test("a tap adds a point on the way before To; the ends stay", () => {
+    const one = addVia(gap, [18.1, 59.3]);
+    const two = addVia(one, [18.1, 59.4], "Shell");
+    expect(two).toMatchObject({
+      from: [18, 59.2],
+      via: [
+        [18.1, 59.3],
+        [18.1, 59.4],
+      ],
+      to: [18, 59.5],
+    });
+    expect(two.names).toEqual({ "18.100000,59.400000": "Shell" });
+  });
+
+  test("Undo takes the last point on the way, never an end", () => {
+    const two = addVia(addVia(gap, [18.1, 59.3]), [18.1, 59.4]);
+    expect(undoVia(two).via).toEqual([[18.1, 59.3]]);
+    expect(undoVia(undoVia(undoVia(two)))).toMatchObject({
+      from: [18, 59.2],
+      via: [],
+      to: [18, 59.5],
     });
   });
 });

@@ -10,6 +10,7 @@ import { useRecordingCheck } from "./hooks/recording.ts";
 import { useTrips } from "./hooks/trips.ts";
 import { useRecordPanel } from "./record/RecordPanel.tsx";
 import { AddTrip as AddTripScreen } from "./screens/AddTrip.tsx";
+import { GapWay as GapWayScreen } from "./screens/GapWay.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Permissions as PermissionsScreen } from "./screens/Permissions.tsx";
 import { Profile as ProfileScreen } from "./screens/Profile.tsx";
@@ -22,6 +23,7 @@ import { bannerShown, problemsOf, type Problem } from "./view/status.ts";
 // The screens are drawn again only when what they are given changes: the record widget above them
 // (`useRecordPanel`) draws `Routes` again every second while a trip records.
 const AddTrip = memo(AddTripScreen);
+const GapWay = memo(GapWayScreen);
 const Permissions = memo(PermissionsScreen);
 const Profile = memo(ProfileScreen);
 const TripDetail = memo(TripDetailScreen);
@@ -133,6 +135,9 @@ export function Routes({
       break;
     case "add":
       screen = <AddTrip store={store} nav={nav} />;
+      break;
+    case "gap":
+      screen = <GapWay store={store} nav={nav} id={route.id} seq={route.seq} />;
       break;
   }
 

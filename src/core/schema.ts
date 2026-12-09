@@ -274,6 +274,47 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 11,
+    description: "the way marked across a gap in a recording",
+    up: async (tx) => {
+      // The second answer to a gap (G6b, docs/spec.md 15.4): the way the driver marked on the map
+      // across it, counted in the trip. SQLite cannot change a CHECK, so `recovery` is built again
+      // with `marked` among its answers, its rows kept. The points marked between the two
+      // positions of a gap, in order, go in `gap_mark`, with their gap and with their trip.
+      await tx.exec(`
+        CREATE TABLE recovery_11 (
+          trip_id TEXT NOT NULL REFERENCES trip (id) ON DELETE CASCADE,
+          seq INTEGER NOT NULL CHECK (seq >= 1),
+          segment INTEGER NOT NULL CHECK (segment >= 1),
+          restarted_at INTEGER NOT NULL,
+          before_seq INTEGER CHECK (before_seq IS NULL OR before_seq >= 1),
+          after_seq INTEGER,
+          answer TEXT CHECK (answer IS NULL OR answer IN ('skip', 'marked')),
+          CHECK (after_seq IS NULL OR (before_seq IS NOT NULL AND after_seq > before_seq)),
+          CHECK (answer IS NULL OR after_seq IS NOT NULL),
+          PRIMARY KEY (trip_id, seq)
+        ) STRICT, WITHOUT ROWID
+      `);
+      await tx.exec(`
+        INSERT INTO recovery_11 (trip_id, seq, segment, restarted_at, before_seq, after_seq, answer)
+          SELECT trip_id, seq, segment, restarted_at, before_seq, after_seq, answer FROM recovery
+      `);
+      await tx.exec("DROP TABLE recovery");
+      await tx.exec("ALTER TABLE recovery_11 RENAME TO recovery");
+      await tx.exec(`
+        CREATE TABLE gap_mark (
+          trip_id TEXT NOT NULL,
+          gap_seq INTEGER NOT NULL,
+          seq INTEGER NOT NULL CHECK (seq >= 1),
+          lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+          lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+          PRIMARY KEY (trip_id, gap_seq, seq),
+          FOREIGN KEY (trip_id, gap_seq) REFERENCES recovery (trip_id, seq) ON DELETE CASCADE
+        ) STRICT, WITHOUT ROWID
+      `);
+    },
+  },
 ];
 
 /** The version of the tables this build works with. */

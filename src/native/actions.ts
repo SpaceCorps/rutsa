@@ -1,3 +1,4 @@
+import type { LatLon } from "@obop/trip-core";
 import type { TripDetails } from "../core/details.ts";
 import type { GapAnswer } from "../core/gaps.ts";
 import { fillFromPlaces, type Place } from "../core/places.ts";
@@ -98,9 +99,17 @@ export function addManualTrip(input: ManualTrip): Promise<Trip> {
   return change((store) => store.addManualTrip(input));
 }
 
-/** The driver's answer to a gap in a recording (G6): Don't count. */
-export function answerGap(tripId: string, seq: number, answer: GapAnswer): Promise<void> {
-  return change((store) => store.answerGap(tripId, seq, answer));
+/**
+ * The driver's answer to a gap in a recording: Don't count (G6), or the way marked across it
+ * (G6b), whose km then count in the trip.
+ */
+export function answerGap(
+  tripId: string,
+  seq: number,
+  answer: GapAnswer,
+  way?: readonly LatLon[],
+): Promise<void> {
+  return change((store) => store.answerGap(tripId, seq, answer, way));
 }
 
 /** Deletes a trip that ended, with its positions, from its screen (D6). */

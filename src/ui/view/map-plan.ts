@@ -263,3 +263,19 @@ export function refillEnds(
     typed[field] === "" || typed[field] === before[field] ? (now[field] ?? "") : typed[field];
   return { from: one("from"), to: one("to") };
 }
+
+/**
+ * The next point of the way marked across a gap in a recording (G6b): its ends are fixed at the
+ * last position before the gap and the first after it, so a tap only adds a point on the way,
+ * after those marked before it and before To.
+ */
+export function addVia(plan: Plan, at: LngLat, name?: string): Plan {
+  const named =
+    name === undefined ? plan : { ...plan, names: { ...plan.names, [keyOf(at)]: name } };
+  return { ...named, via: [...plan.via, at] };
+}
+
+/** Undo of the way across a gap: its last point on the way goes; its ends stay. */
+export function undoVia(plan: Plan): Plan {
+  return { ...plan, via: plan.via.slice(0, -1) };
+}

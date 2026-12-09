@@ -26,7 +26,9 @@ export type Route =
   /** The route of a trip over the whole screen, from its card on the trip's screen (G3). */
   | { name: "route"; id: string }
   /** A trip added by hand (D7). */
-  | { name: "add" };
+  | { name: "add" }
+  /** The way across a gap in the recording of a trip, marked on a map (G6b). */
+  | { name: "gap"; id: string; seq: number };
 
 export interface Nav {
   push: (route: Route) => void;

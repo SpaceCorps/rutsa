@@ -1,5 +1,5 @@
 import { analyseTrack } from "@obop/trip-core";
-import { pieces } from "./gaps.ts";
+import { gapCuts, markedMeters, pieces, type Gap } from "./gaps.ts";
 import { lastFixOfSegment } from "./liveness.ts";
 import { signalNote, type SignalNote } from "./signal.ts";
 import type { StoredPoint, Trip } from "./types.ts";
@@ -82,8 +82,9 @@ export interface TripProgress {
 }
 
 /**
- * The count of an open trip from its stored positions, the starts of its segments and where gaps
- * cut its recording (`cuts`, as for `analyseRecorded`). The span the
+ * The count of an open trip from its stored positions, the starts of its segments and the gaps in
+ * its recording, which cut it (as for `analyseRecorded`) and add the length of a way marked
+ * across them (G6b), as Stop counts them. The span the
  * note needs is the newest stored time minus the oldest; the newest position is the one stored
  * last (the highest `seq`).
  *
@@ -93,10 +94,10 @@ export function progressOf(
   trip: Pick<Trip, "startedAt" | "segment" | "state">,
   points: readonly StoredPoint[],
   segments: readonly SegmentTimes[],
-  cuts: ReadonlySet<number> = new Set(),
+  gaps: readonly Gap[] = [],
 ): TripProgress {
   const starts = new Map(segments.map((s) => [s.segment, s.startedAt]));
-  const analysis = analyseRecorded(points, starts, trip.startedAt, cuts);
+  const analysis = analyseRecorded(points, starts, trip.startedAt, gapCuts(gaps));
   let closedMs = 0;
   for (const s of segments) {
     if (s.endedAt !== null) closedMs += Math.max(0, s.endedAt - s.startedAt);
@@ -112,7 +113,7 @@ export function progressOf(
   return {
     state: trip.state,
     closedMs,
-    distanceM: analysis.distanceM,
+    distanceM: analysis.distanceM + markedMeters(gaps),
     points: points.length,
     dropped: analysis.skippedAccuracy + analysis.skippedSpeed,
     lastFixAt: lastFixOfSegment(points, trip.segment),
