@@ -17,6 +17,28 @@ export const MAX_KM = 2000;
 /** Above this average speed the driver is asked whether the trip is right (not refused). */
 export const FAST_KMH = 150;
 
+/**
+ * The km of a route marked by hand and what is wrong with it, for Manual add and for the Edit of a
+ * trip added by hand (issue #11): whole metres, as stored, the length of the straight lines through
+ * its points (`core/route-line.ts`); a route of one point or none has none. The km are never typed:
+ * points along the road bring them closer to the distance driven.
+ */
+export function checkRoute(route: readonly LatLon[]): {
+  distanceM: number | null;
+  problem?: "route_missing" | "km_zero" | "km_too_far";
+} {
+  if (route.length < 2) return { distanceM: null, problem: "route_missing" };
+  const distanceM = Math.round(lineMeters(route));
+  if (distanceM <= 0) return { distanceM, problem: "km_zero" };
+  if (distanceM / 1000 > MAX_KM) return { distanceM, problem: "km_too_far" };
+  return { distanceM };
+}
+
+/** The average speed of a trip of `distanceM` that took from `startedAt` to `endedAt`, in km/h. */
+export function speedKmh(distanceM: number, startedAt: number, endedAt: number): number | null {
+  return endedAt > startedAt ? distanceM / 1000 / ((endedAt - startedAt) / 3_600_000) : null;
+}
+
 /** The form as typed. */
 export interface ManualForm {
   name: string;
@@ -174,12 +196,9 @@ export function checkManual(
     if (overlaps) problems.start = "overlap";
   }
 
-  // Whole metres, as stored; a route of one point or none has no km.
-  const distanceM = form.route.length < 2 ? null : Math.round(lineMeters(form.route));
-  const km = distanceM === null ? null : distanceM / 1000;
-  if (km === null) problems.route = "route_missing";
-  else if (km <= 0) problems.route = "km_zero";
-  else if (km > MAX_KM) problems.route = "km_too_far";
+  const marked = checkRoute(form.route);
+  const distanceM = marked.distanceM;
+  if (marked.problem !== undefined) problems.route = marked.problem;
 
   const fromProblem = placeProblem(form.from, "from");
   if (fromProblem) problems.from = fromProblem;
@@ -195,20 +214,20 @@ export function checkManual(
     endedAt !== null &&
     problems.start === undefined &&
     problems.duration === undefined;
-  const speedKmh =
+  const speed =
     timesRight &&
-    km !== null &&
+    distanceM !== null &&
     problems.route === undefined &&
     startedAt !== null &&
     endedAt !== null
-      ? km / ((endedAt - startedAt) / 3_600_000)
+      ? speedKmh(distanceM, startedAt, endedAt)
       : null;
 
   const ok = Object.keys(problems).length === 0 && startedAt !== null && endedAt !== null;
   return {
     problems,
     nextDay,
-    speedKmh,
+    speedKmh: speed,
     times: startedAt !== null && endedAt !== null ? { startedAt, endedAt } : null,
     trip:
       ok && startedAt !== null && endedAt !== null && distanceM !== null

@@ -119,9 +119,9 @@ export function useRoute(
 }
 
 /**
- * The route a trip added by hand was marked with (G4c), read once for each trip: it does not
- * change once the trip is saved. Empty for a recorded trip, for one added by hand before G4c, and
- * until it was read.
+ * The route a trip added by hand was marked with (G4c), read for each trip and again when a trip
+ * changed: the Edit of its screen marks it again (issue #11). Empty for a recorded trip, for one
+ * added by hand before G4c, and until it was read.
  */
 export function useMarks(store: TripRepository, tripId: string | null): readonly LatLon[] {
   const [marks, setMarks] = useState<readonly LatLon[]>([]);
@@ -129,12 +129,19 @@ export function useMarks(store: TripRepository, tripId: string | null): readonly
     let alive = true;
     setMarks([]);
     if (tripId === null) return;
-    store.marks(tripId).then(
-      (read) => alive && setMarks(read),
-      () => undefined,
-    );
+    const load = () =>
+      store.marks(tripId).then(
+        (read) => alive && setMarks(read),
+        () => undefined,
+      );
+    void load();
+    // Read again when a trip changed: its route may have been marked again in its Edit (#11).
+    const off = onChange((change) => {
+      if (change === "trips") void load();
+    });
     return () => {
       alive = false;
+      off();
     };
   }, [store, tripId]);
   return marks;

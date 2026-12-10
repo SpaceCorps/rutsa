@@ -2,10 +2,12 @@ import { distanceMeters } from "@obop/trip-core";
 import { describe, expect, test } from "vite-plus/test";
 import {
   checkManual,
+  checkRoute,
   durationFromParts,
   FAST_KMH,
   MAX_KM,
   parseDuration,
+  speedKmh,
   type ManualForm,
 } from "./manual.ts";
 
@@ -156,6 +158,17 @@ describe("a trip added by hand", () => {
     expect(check({ route: routeOf(MAX_KM + 1) }).problems.route).toBe("km_too_far");
     expect(check({ route: routeOf(MAX_KM - 1) }).problems.route).toBeUndefined();
     expect(check({ route: [] }).trip).toBeNull();
+  });
+
+  test("the route of the Edit of a trip is checked by the same rule (issue #11)", () => {
+    expect(checkRoute([])).toEqual({ distanceM: null, problem: "route_missing" });
+    expect(checkRoute([OFFICE, OFFICE])).toEqual({ distanceM: 0, problem: "km_zero" });
+    expect(checkRoute(routeOf(MAX_KM + 1)).problem).toBe("km_too_far");
+    const right = checkRoute(routeOf(12.4));
+    expect(right).toEqual({ distanceM: check({}).trip?.distanceM });
+    // The speed of a trip whose route was marked again: 12.4 km in 45 min.
+    expect(speedKmh(12_400, 0, 45 * 60_000)).toBeCloseTo(16.53, 2);
+    expect(speedKmh(12_400, 0, 0)).toBeNull();
   });
 
   test("From and To are required; texts too long are refused", () => {

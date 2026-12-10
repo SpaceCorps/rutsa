@@ -1,3 +1,4 @@
+import type { LatLon } from "@obop/trip-core";
 import type { TripDetails } from "../core/details.ts";
 import { fillFromPlaces, type Place } from "../core/places.ts";
 import { createRecording, type Ensured, type Recording } from "../core/recording.ts";
@@ -95,6 +96,11 @@ export function updateTripDetails(tripId: string, details: TripDetails): Promise
 /** Adds a trip typed by hand (D7), checked before (`core/manual.ts`). */
 export function addManualTrip(input: ManualTrip): Promise<Trip> {
   return change((store) => store.addManualTrip(input));
+}
+
+/** Marks the route of a trip added by hand again, from the Edit of its screen (issue #11). */
+export function updateTripRoute(tripId: string, route: readonly LatLon[]): Promise<Trip> {
+  return change((store) => store.updateRoute(tripId, route));
 }
 
 /** Deletes a trip that ended, with its positions, from its screen (D6). */

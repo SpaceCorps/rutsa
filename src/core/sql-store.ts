@@ -1,6 +1,7 @@
 import type { LatLon } from "@obop/trip-core";
 import { cleanDetails, type StoredDetails } from "./details.ts";
 import { analyseRecorded, progressOf, type SegmentTimes } from "./progress.ts";
+import { checkRoute } from "./manual.ts";
 import {
   TripAlreadyActive,
   TripNotFound,
@@ -358,6 +359,31 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
           tripId,
         ])
       ).map(({ lat, lon }) => ({ lat, lon })),
+
+    updateRoute: (tripId, route) => {
+      const { distanceM, problem } = checkRoute(route);
+      if (problem !== undefined || distanceM === null) {
+        return Promise.reject(new RangeError(`The route cannot be kept: ${problem ?? "none"}`));
+      }
+      return db.transaction(async (tx) => {
+        const trip = await mustRead(tx, tripId);
+        if (trip.source !== "manual") {
+          throw new RangeError("Only a trip added by hand has a marked route");
+        }
+        await tx.run("DELETE FROM trip_mark WHERE trip_id = ?", [tripId]);
+        // A point off the Earth is refused by the table (schema.ts), and the change with it.
+        for (const [i, at] of route.entries()) {
+          await tx.run("INSERT INTO trip_mark (trip_id, seq, lat, lon) VALUES (?, ?, ?, ?)", [
+            tripId,
+            i + 1,
+            at.lat,
+            at.lon,
+          ]);
+        }
+        await tx.run("UPDATE trip SET distance_m = ? WHERE id = ?", [distanceM, tripId]);
+        return mustRead(tx, tripId);
+      });
+    },
 
     getTrip: (tripId) => readTrip(db, tripId),
 

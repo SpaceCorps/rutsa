@@ -82,6 +82,16 @@ export interface TripRepository {
    */
   marks(tripId: string): Promise<LatLon[]>;
 
+  /**
+   * Marks the route of a trip added by hand again, from the Edit of its screen (issue #11): its
+   * points replace the old ones and its km become the length of the new line, whole metres, as
+   * Manual add counts them (`checkRoute` of `manual.ts`). The km are never typed. A route that
+   * `checkRoute` refuses (fewer than two points, 0 km, more than `MAX_KM`) throws `RangeError`, and
+   * so does a recorded trip, whose km are measured; `TripNotFound` when there is none. Nothing is
+   * changed then.
+   */
+  updateRoute(tripId: string, route: readonly LatLon[]): Promise<Trip>;
+
   /** One trip, or `null` when there is none with this id. */
   getTrip(tripId: string): Promise<Trip | null>;
 

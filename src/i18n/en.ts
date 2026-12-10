@@ -135,6 +135,7 @@ export const en = {
   "manual.route.hint": "Tap to mark the route",
   "mark.hint": "Tap the map: the first point is From, the next one is To.",
   "mark.undo": "Undo",
+  "trip.route.mark": "Opens the map to mark the route again",
   "manual.failed": "The trip could not be saved. Try again.",
   "manual.fast.title": "Is this right?",
   "manual.fast.message": "That is {speed} km/h on average.",
