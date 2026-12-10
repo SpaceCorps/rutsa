@@ -18,6 +18,12 @@ describe("a position of the location service as a fix", () => {
     });
   });
 
+  test("a time with a fraction of a millisecond (CoreLocation) becomes whole milliseconds", () => {
+    const whole = 1_790_000_000_000;
+    expect(toFix({ ...at({}), timestamp: whole + 0.4567 }).t).toBe(whole);
+    expect(toFix({ ...at({}), timestamp: whole + 0.5 }).t).toBe(whole + 1);
+  });
+
   test("a negative speed is CoreLocation saying it has none, so it is no speed", () => {
     expect(toFix(at({ speed: -1 })).speedMps).toBeNull();
     expect(toFix(at({ speed: -0.01 })).speedMps).toBeNull();
