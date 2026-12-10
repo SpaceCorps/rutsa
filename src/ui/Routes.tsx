@@ -16,7 +16,15 @@ import { Profile as ProfileScreen } from "./screens/Profile.tsx";
 import { TripDetail as TripDetailScreen } from "./screens/TripDetail.tsx";
 import { TripRoute as TripRouteScreen } from "./screens/TripRoute.tsx";
 import { Trips as TripsScreen } from "./screens/Trips.tsx";
-import { backPress, current, reduce, type Nav, type Route, type Tab } from "./view/router.ts";
+import {
+  backPress,
+  current,
+  reduce,
+  switcherShown,
+  type Nav,
+  type Route,
+  type Tab,
+} from "./view/router.ts";
 import { bannerShown, problemsOf, type Problem } from "./view/status.ts";
 
 // The screens are drawn again only when what they are given changes: the record widget above them
@@ -62,6 +70,9 @@ export function Routes({
   const [, setClosings] = useState(0);
   // The switcher with the record widget: every screen keeps room at its bottom as high as it is.
   const [barRoom, setBarRoom] = useState(TAB_BAR_ROOM);
+  // A trip being edited on its screen: the switcher goes meanwhile, since a tab would leave the
+  // screen and drop what was typed (issue #12).
+  const [editingTrip, setEditingTrip] = useState(false);
 
   const nav: Nav = useMemo(() => {
     const show = (next: Tab) => {
@@ -126,7 +137,7 @@ export function Routes({
       screen = <Permissions nav={nav} next={route.next} />;
       break;
     case "trip":
-      screen = <TripDetail store={store} nav={nav} id={route.id} />;
+      screen = <TripDetail store={store} nav={nav} id={route.id} onEditing={setEditingTrip} />;
       break;
     case "route":
       screen = <TripRoute store={store} nav={nav} id={route.id} />;
@@ -138,7 +149,8 @@ export function Routes({
 
   // Over the tabs the keyboard would lift the switcher over the field being typed: it goes while
   // the keyboard is up there (on the tabs the name in the switcher is typed with it).
-  const barShown = screen === null || !keyboard;
+  // While a trip is edited it goes too: a tab would drop what was typed (issue #12).
+  const barShown = switcherShown(route, keyboard, editingTrip);
 
   return (
     <View style={{ flex: 1 }}>

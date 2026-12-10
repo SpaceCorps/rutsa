@@ -1,5 +1,13 @@
 import { describe, expect, test } from "vite-plus/test";
-import { backPress, canGoBack, current, reduce, TABS, type Route } from "./router.ts";
+import {
+  backPress,
+  canGoBack,
+  current,
+  reduce,
+  switcherShown,
+  TABS,
+  type Route,
+} from "./router.ts";
 
 const home: Route = { name: "home" };
 const names = (stack: readonly Route[]) => stack.map((r) => r.name);
@@ -59,6 +67,17 @@ describe("the back button of Android", () => {
 describe("the switcher", () => {
   test("History, Record and Profile, in that order", () => {
     expect(TABS).toEqual(["history", "map", "profile"]);
+  });
+
+  test("goes while a trip is edited, so no tab drops what was typed (issue #12)", () => {
+    const trip: Route = { name: "trip", id: "t1" };
+    expect(switcherShown(trip, false, false)).toBe(true);
+    expect(switcherShown(trip, false, true)).toBe(false);
+    // Over a screen it goes with the keyboard, edited or not.
+    expect(switcherShown(trip, true, false)).toBe(false);
+    expect(switcherShown({ name: "add" }, true, false)).toBe(false);
+    // On the tabs it stays, the keyboard up for the name in the switcher.
+    expect(switcherShown({ name: "home" }, true, true)).toBe(true);
   });
 });
 

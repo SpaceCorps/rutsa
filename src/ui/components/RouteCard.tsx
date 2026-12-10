@@ -14,7 +14,8 @@ export const ROUTE_CARD_HEIGHT = 200;
 /**
  * The frame of a map on a trip's screen and on Manual add: a picture, not a map to move, since the
  * screen scrolls and a map that took the finger would fight it. A clear layer over the map takes
- * the tap (`onOpen`), so the map never sees it.
+ * the tap (`onOpen`), so the map never sees it; without `onOpen` (a trip being edited, issue #12)
+ * nothing takes it, and the card is a picture only.
  */
 function MapCard({
   label,
@@ -25,7 +26,7 @@ function MapCard({
 }: {
   label: string;
   hint: string;
-  onOpen: () => void;
+  onOpen?: () => void;
   testID: string;
   children: ReactNode;
 }) {
@@ -35,14 +36,16 @@ function MapCard({
       testID={testID}
     >
       {children}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityHint={hint}
-        onPress={onOpen}
-        style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
-        testID={`${testID}-open`}
-      />
+      {onOpen === undefined ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint={hint}
+          onPress={onOpen}
+          style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
+          testID={`${testID}-open`}
+        />
+      )}
     </View>
   );
 }
@@ -58,7 +61,8 @@ export function RouteCard({
 }: {
   /** The stored positions of the trip; the card is shown only with one at least (`showsRoute`). */
   points: readonly RoutePoint[];
-  onOpen: () => void;
+  /** Left out while the trip is edited: the card is not opened then (issue #12). */
+  onOpen?: () => void;
 }) {
   const opening = tripView(points);
   if (opening === null) return null;

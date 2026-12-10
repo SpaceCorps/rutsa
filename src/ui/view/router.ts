@@ -76,6 +76,16 @@ export function canGoBack(stack: readonly Route[]): boolean {
 }
 
 /**
+ * Whether the switcher with its tabs and the record widget shows: always on the tabs; over a
+ * screen not while the keyboard is up (it would lift over the field being typed), and not while a
+ * trip is edited on its screen, since a tab would leave it and drop what was typed (issue #12).
+ */
+export function switcherShown(route: Route, keyboard: boolean, editingTrip: boolean): boolean {
+  if (route.name === "home") return true;
+  return !keyboard && !(route.name === "trip" && editingTrip);
+}
+
+/**
  * What the back button of Android does: one screen back while one is pushed over the tabs; on
  * Profile or History it goes to Map; on Map the press is left to the system, which leaves the app.
  */

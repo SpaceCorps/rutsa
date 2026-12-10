@@ -1,6 +1,6 @@
 import { Banner, Text, useTheme, useWords } from "@obop/ui-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Animated, Keyboard, View } from "react-native";
+import { Alert, Animated, BackHandler, Keyboard, View } from "react-native";
 import type { TripDetails } from "../../core/details.ts";
 import { FAST_KMH, checkRoute, speedKmh } from "../../core/manual.ts";
 import { phoneTimeZone } from "../../core/present.ts";
@@ -52,12 +52,28 @@ import { PlaceRow } from "../trip-form/PlaceRow.tsx";
  * the note; the open trip has none: it is stopped on the home screen. While a trip added by hand is
  * edited, a tap on its map opens it over the screen to mark the route again (`MarkRoute`, a layer,
  * so what was typed stays): its km follow the new line at once and are kept with Done, never typed
- * (issue #11). The edit of the times is in stage 2.
+ * (issue #11). While editing nothing leaves the screen with what was typed (issue #12): the
+ * switcher with its tabs goes, the map of a recorded trip opens nothing, and the system's Back
+ * leaves the edit, asking first when something was typed. The edit of the times is in stage 2.
  *
  * After `TripDetail` of `mileage-app` (`src/ui/screens/TripDetail.tsx`), without its server: no
  * purpose (stage 2), no submit, and Delete instead of Discard with a reason.
  */
-export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav; id: string }) {
+export function TripDetail({
+  store,
+  nav,
+  id,
+  onEditing,
+}: {
+  store: TripRepository;
+  nav: Nav;
+  id: string;
+  /**
+   * Told whether the trip is being edited, so the switcher with its tabs goes meanwhile: a tab
+   * would leave the screen and drop what was typed (issue #12).
+   */
+  onEditing?: (editing: boolean) => void;
+}) {
   const theme = useTheme();
   const { trips, loaded } = useTrips(store);
   const trip = trips.find((x) => x.id === id) ?? null;
@@ -100,6 +116,26 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
     closeSearch();
     setMarking(false);
   }, [closeSearch]);
+
+  // The switcher goes while the trip is edited, and comes back when the screen goes (issue #12).
+  useEffect(() => {
+    onEditing?.(editing);
+  }, [editing, onEditing]);
+  useEffect(() => () => onEditing?.(false), [onEditing]);
+
+  // The system's Back while editing leaves the edit, not the screen: at once when nothing was
+  // typed, else after asking, so nothing typed is lost without a word (issue #12). The map of the
+  // route, when it lies over the screen, takes Back first (`MarkRoute`).
+  const changed = Object.keys(draft).length > 0 || routeDraft !== null;
+  const leaveEditRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (!editing) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      leaveEditRef.current();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [editing]);
 
   // The details come in softly under the card of the trip, which does not move.
   const fade = useRef(new Animated.Value(0)).current;
@@ -230,6 +266,17 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
     setSession((s) => s + 1);
   };
 
+  leaveEditRef.current = () => {
+    if (!changed) {
+      cancel();
+      return;
+    }
+    Alert.alert(t("trip.discard.title"), t("trip.discard.message"), [
+      { text: t("trip.discard.keep"), style: "cancel" },
+      { text: t("trip.discard.drop"), style: "destructive", onPress: cancel },
+    ]);
+  };
+
   const confirmDelete = () => {
     Alert.alert(t("trip.delete.title"), t("trip.delete.message"), [
       { text: t("common.cancel"), style: "cancel" },
@@ -329,7 +376,11 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
           hand the route it was marked with (G4c). */}
           {trip.source === "recorded" ? (
             showsRoute(trip, points.length) ? (
-              <RouteCard points={points} onOpen={() => nav.push({ name: "route", id: trip.id })} />
+              // Not opened while editing: the screen over this one would drop what was typed (#12).
+              <RouteCard
+                points={points}
+                onOpen={editing ? undefined : () => nav.push({ name: "route", id: trip.id })}
+              />
             ) : null
           ) : showsRoute(trip, points.length, planPoints(plan).length) || editing ? (
             // While editing, a tap marks the route again over the screen (issue #11); else it opens
