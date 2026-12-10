@@ -28,10 +28,26 @@ describe("the requests to Photon (G5)", () => {
       q: "Drottninggatan",
       limit: String(SEARCH_LIMIT),
       lang: "en",
-      // About 10 m: enough to put near places first, no more than the map shows.
-      lat: "59.3293",
-      lon: "18.0686",
+      // About 1 km: enough to put near places first, not where the car is.
+      lat: "59.33",
+      lon: "18.07",
     });
+  });
+
+  // Issue #9: the middle of the map is where the car is while a trip records (the map follows it),
+  // the last position of the last trip when the home map has no position yet, and a trip's From
+  // or To in Manual add. Whichever it is, only the square of about 1 km around it leaves.
+  test.each([
+    ["the car, followed while a trip records", { lat: 59.334_721, lon: 18.063_244 }],
+    ["the last position of the last trip", { lat: 59.329_312, lon: 18.068_581 }],
+    ["the From of a trip in Manual add", { lat: 57.708_870, lon: 11.974_560 }],
+  ])("a search near %s sends it to 2 decimals only", (_, at) => {
+    const url = new URL(searchUrl(BASE, "Office", at, "en"));
+    for (const key of ["lat", "lon"] as const) {
+      const sent = url.searchParams.get(key) ?? "";
+      expect(sent).toMatch(/^-?\d+\.\d{2}$/);
+      expect(Math.abs(Number(sent) - at[key])).toBeLessThanOrEqual(0.005);
+    }
   });
 
   test("without a middle of the map nothing but the text is sent", () => {

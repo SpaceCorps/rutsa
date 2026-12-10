@@ -4,8 +4,8 @@ import type { Place } from "./places.ts";
 /**
  * Search and addresses on the map (G5, docs/spec.md 15.4): the requests to a Photon geocoder and
  * the reading of its answers, as pure functions. What leaves the phone is what the driver types,
- * the middle of the map (so that near places come first) and the language, for a search; and the
- * point of a pin the driver dropped, for its address. Never a position of a trip.
+ * the middle of the map to about 1 km (so that near places come first) and the language, for a
+ * search; and the point of a pin the driver dropped, for its address. Never a position of a trip.
  *
  * Photon answers GeoJSON: a point and the properties of an OpenStreetMap object (its name, street,
  * house number, city, country ...).
@@ -45,7 +45,18 @@ function query(params: readonly (readonly [string, string])[]): string {
   return params.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
 }
 
-/** The address of a search for `typed`, near `near` (the middle of the map), in `language`. */
+/**
+ * The decimals of the middle of the map that a search sends: 2, about 1.1 km north to south and
+ * 0.6 km east to west in Sweden. Enough to put the places of the town first; not where the car
+ * is, though the map follows it while a trip records, and is centred on a trip's From or To in
+ * Manual add (issue #9).
+ */
+export const NEAR_DECIMALS = 2;
+
+/**
+ * The address of a search for `typed`, near `near` (the middle of the map, to `NEAR_DECIMALS`), in
+ * `language`.
+ */
 export function searchUrl(
   base: string,
   typed: string,
@@ -57,7 +68,9 @@ export function searchUrl(
     ["limit", String(SEARCH_LIMIT)],
     ["lang", photonLanguage(language)],
   ];
-  if (near !== null) params.push(["lat", near.lat.toFixed(4)], ["lon", near.lon.toFixed(4)]);
+  if (near !== null) {
+    params.push(["lat", near.lat.toFixed(NEAR_DECIMALS)], ["lon", near.lon.toFixed(NEAR_DECIMALS)]);
+  }
   return `${base}/api/?${query(params)}`;
 }
 
