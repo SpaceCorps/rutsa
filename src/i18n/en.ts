@@ -198,11 +198,20 @@ export const en = {
     "Rutsa is recording the route of your trip. Open the app to pause or stop it.",
   "recording.error.start": "The trip could not be started. Try again.",
 
+  "notice.title": "What leaves this phone",
+  "notice.body.trips":
+    "Rutsa keeps your trips, their routes and your places encrypted and does not send them anywhere. It has no account and no server of its own.",
+  "notice.body.tiles":
+    "The map loads its tiles from OpenFreeMap. Their server sees your IP address and the areas the map shows. While the map follows a recording, or shows the route of a trip, those areas lie along the trip, so the server can tell roughly where it went.",
+  "notice.body.search":
+    "A search on the map sends what you type, the middle of the map to about 1 km and the language to Photon, the search service of komoot. A pin you drop with a long press sends its point there, for its address.",
+  "notice.body.rest": "Nothing else leaves the phone.",
+  "notice.continue": "Continue",
   "disclosure.title": "How Rutsa uses your location",
   "disclosure.body":
-    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. While the map is on the screen, it also shows where you are; that position is not kept. A notification shows while it records. The route stays on this phone, encrypted, and is not sent anywhere. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips. A search on the map sends what you type and the area on the screen to the Photon search service of komoot, and a pin you drop sends its point there for its address; never your trips.",
+    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. While the map is on the screen, it also shows where you are; that position is not kept. A notification shows while it records. The route stays on this phone, encrypted, and is not sent anywhere. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the areas the map shows, and while the map follows a recording or shows a trip's route, those areas lie along the trip. A search on the map sends what you type, the middle of the map to about 1 km and the language to the Photon search service of komoot, and a pin you drop sends its point there for its address. Nothing else leaves the phone.",
   "disclosure.body.ios":
-    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. While the map is on the screen, it also shows where you are; that position is not kept. The system shows a location indicator while it records. Rutsa keeps the route encrypted and does not send it anywhere; an encrypted backup of this iPhone may hold it. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the area on the screen, never your trips. A search on the map sends what you type and the area on the screen to the Photon search service of komoot, and a pin you drop sends its point there for its address; never your trips.",
+    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. While the map is on the screen, it also shows where you are; that position is not kept. The system shows a location indicator while it records. Rutsa keeps the route encrypted and does not send it anywhere; an encrypted backup of this iPhone may hold it. To draw the map, Rutsa loads map tiles from OpenFreeMap: their server sees your IP address and the areas the map shows, and while the map follows a recording or shows a trip's route, those areas lie along the trip. A search on the map sends what you type, the middle of the map to about 1 km and the language to the Photon search service of komoot, and a pin you drop sends its point there for its address. Nothing else leaves the phone.",
   "disclosure.continue": "Continue",
   "disclosure.decline": "Not now",
 

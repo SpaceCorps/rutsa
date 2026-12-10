@@ -20,7 +20,27 @@ export const NOTIFICATIONS_ASKED = "notifications_asked_at";
 /** The look the driver chose in the menu of the home screen: `system`, `light` or `dark`. */
 export const THEME = "theme";
 
-export const SETTING_KEYS = [DISCLOSURE_ACCEPTED, NOTIFICATIONS_ASKED, THEME] as const;
+/**
+ * The version of the notice of what leaves the phone that the driver read
+ * (`ui/screens/NetworkNotice.tsx`): shown on the first start, before the map loads a tile, and
+ * again whenever its text says something new (issue #10).
+ */
+export const NETWORK_NOTICE = "network_notice_read";
+
+/** The version of the notice's text: raised when what leaves the phone changes. */
+export const NETWORK_NOTICE_VERSION = "1";
+
+/** Whether the notice is to be shown: never read, or read in an older version. */
+export function networkNoticeDue(read: string | null): boolean {
+  return read !== NETWORK_NOTICE_VERSION;
+}
+
+export const SETTING_KEYS = [
+  DISCLOSURE_ACCEPTED,
+  NOTIFICATIONS_ASKED,
+  THEME,
+  NETWORK_NOTICE,
+] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
 export type ThemeChoice = "system" | "light" | "dark";
