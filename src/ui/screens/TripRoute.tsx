@@ -48,6 +48,7 @@ export function TripRoute({ store, nav, id }: { store: TripRepository; nav: Nav;
     shown === null || ends === null
       ? null
       : {
+          id: shown,
           at: shown === "start" ? ends.start : ends.end,
           content: (
             <MapBubble

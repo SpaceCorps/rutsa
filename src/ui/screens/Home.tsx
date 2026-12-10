@@ -264,8 +264,9 @@ export function Home({
     picked === null || picked.kind === "stop"
       ? null
       : picked.kind === "pin"
-        ? { at: picked.at, content: <MapBubble testID="pin" /> }
+        ? { id: "pin", at: picked.at, content: <MapBubble testID="pin" /> }
         : {
+            id: `place-${picked.place.id}`,
             at: [picked.place.lon, picked.place.lat] as LngLat,
             content: <MapBubble title={picked.place.name} testID="place" />,
           };
@@ -374,6 +375,18 @@ export function Home({
     camera.current?.fitBounds([...bounds], { padding: PLAN_ROOM, duration: GLIDE_MS });
   }, [plan]);
 
+  // Something picked on the map (a long press, a saved place, a point of the route): its card
+  // opens, a name being typed for another pin is dropped (so Save cannot keep it at the old pin),
+  // and the map stops following the phone, so the next position does not carry it off the screen
+  // (issue #13). Show my location follows again.
+  const pickOnMap = (next: NonNullable<typeof picked>) => {
+    setNaming(null);
+    setNameError(null);
+    setPicked(next);
+    following.current = "free";
+    setFollowState("free");
+  };
+
   // A row of the search picked: the map flies there and its card opens, as for a long press or a
   // tap on a place; it stops following the phone until Show my location.
   const pickRow = (row: SearchRow) => {
@@ -453,21 +466,13 @@ export function Home({
         places={placeFeatures(places)}
         plan={planFeatures(plan)}
         planDim={Boolean(active)}
-        onStopPress={(stop) => {
-          setNaming(null);
-          setNameError(null);
-          setPicked({ kind: "stop", stop });
-        }}
+        onStopPress={(stop) => pickOnMap({ kind: "stop", stop })}
         annotation={annotation}
-        onLongPress={(at) => {
-          setNaming(null);
-          setNameError(null);
-          setPicked({ kind: "pin", at });
-        }}
+        onLongPress={(at) => pickOnMap({ kind: "pin", at })}
         onPress={closePicked}
         onPlacePress={(id) => {
           const place = places.find((p) => p.id === id);
-          if (place !== undefined) setPicked({ kind: "place", place });
+          if (place !== undefined) pickOnMap({ kind: "place", place });
         }}
         testID="map"
       />
@@ -586,6 +591,7 @@ export function Home({
         onHistory={() => nav.tab("history")}
         bottom={sheetBottom}
         openHeight={openHeight}
+        folded={picked !== null}
       />
 
       {/* The search over everything of the map, the keyboard up (G5). */}

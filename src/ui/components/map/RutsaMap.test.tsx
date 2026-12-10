@@ -293,10 +293,13 @@ describe("saved places and presses on the map (G4)", () => {
     const tree = elements(
       RutsaMap({
         opening: { center: [18, 59.3], zoom: 11 },
-        annotation: { at: [18.07, 59.33], content },
+        annotation: { id: "pin", at: [18.07, 59.33], content },
       }),
     );
-    const annotation = tree.find((e) => e.type === ViewAnnotation)!.props as Props;
+    const drawn = tree.find((e) => e.type === ViewAnnotation)!;
+    // A new id is a new view: the one MapLibre puts on the map keeps the size of what it drew first.
+    expect(drawn.key).toBe("pin");
+    const annotation = drawn.props as Props;
     expect(annotation.lngLat).toEqual([18.07, 59.33]);
     expect(annotation.anchor).toBe("bottom");
     expect(annotation.children).toBe(content);

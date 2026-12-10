@@ -51,6 +51,15 @@ export function placeName(typed: string): string {
   return name;
 }
 
+/**
+ * A name folded for comparing: one form of every letter (NFC) and no capitals, in every alphabet.
+ * "Örebro" and "örebro" are one name, "Home" and "home" too. SQLite's `NOCASE` folds A to Z only,
+ * so the table keeps this beside the name and holds it once (migration 8, issue #13).
+ */
+export function foldName(name: string): string {
+  return name.normalize("NFC").toLowerCase();
+}
+
 /** The place nearest to `at` within `within` metres, or `null` when none is that near. */
 export function nearestPlace(
   places: readonly Place[],

@@ -3,6 +3,7 @@ import { memoryDb } from "../test-support/memory-db.ts";
 import { createPlaceStore, type PlaceRepository } from "./place-store.ts";
 import {
   fillFromPlaces,
+  foldName,
   nearestPlace,
   NEAR_M,
   PLACE_NAME_MAX,
@@ -159,6 +160,32 @@ describe("the saved places in the database", () => {
       taken: "Office",
     });
     expect(await places.listPlaces()).toHaveLength(1);
+  });
+
+  test("capitals beyond A to Z are folded too: Örebro is örebro (issue #13)", async () => {
+    await places.addPlace("Örebro", north(0), 15.2);
+    await expect(places.addPlace("örebro", north(5), 15.2)).rejects.toMatchObject({
+      taken: "Örebro",
+    });
+    await places.addPlace("Ängen", north(10), 15.2);
+    await expect(places.addPlace("ÄNGEN", north(15), 15.2)).rejects.toThrow(PlaceNameTaken);
+    await places.addPlace("Дача", north(20), 15.2);
+    await expect(places.addPlace("дача", north(25), 15.2)).rejects.toThrow(PlaceNameTaken);
+    // "Ö" written as O and a combining diaeresis is the same letter.
+    await expect(places.addPlace("Örebro", north(30), 15.2)).rejects.toThrow(PlaceNameTaken);
+    expect((await places.listPlaces()).map((p) => p.name)).toEqual(["Ängen", "Örebro", "Дача"]);
+  });
+
+  test("the table itself holds a folded name once", async () => {
+    const db = memoryDb();
+    await migrate(db);
+    const insert = (id: string, name: string) =>
+      db.run(
+        "INSERT INTO place (id, name, folded, lat, lon, created_at) VALUES (?, ?, ?, 0, 0, 0)",
+        [id, name, foldName(name)],
+      );
+    await insert("a", "Örebro");
+    await expect(insert("b", "örebro")).rejects.toThrow();
   });
 
   test("an empty or too long name is refused before anything is written", async () => {

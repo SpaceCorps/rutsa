@@ -1,4 +1,4 @@
-import { placeName, PlaceNameTaken, type Place } from "./places.ts";
+import { foldName, placeName, PlaceNameTaken, type Place } from "./places.ts";
 import type { SqlDb } from "./sql.ts";
 
 /** The saved places in the table `place` of the encrypted file (`schema.ts`, migration 8). */
@@ -37,7 +37,7 @@ export function createPlaceStore(
   return {
     async listPlaces() {
       const rows = await db.all<PlaceRow>(
-        "SELECT id, name, lat, lon, created_at FROM place ORDER BY name COLLATE NOCASE, id",
+        "SELECT id, name, lat, lon, created_at FROM place ORDER BY folded, id",
       );
       return rows.map(placeOf);
     },
@@ -50,19 +50,17 @@ export function createPlaceStore(
         return Promise.reject(e);
       }
       return db.transaction(async (tx) => {
-        const taken = await tx.one<{ name: string }>(
-          "SELECT name FROM place WHERE name = ? COLLATE NOCASE",
-          [name],
-        );
+        // Whatever its capitals, in every alphabet: "örebro" is taken by "Örebro" (issue #13).
+        const folded = foldName(name);
+        const taken = await tx.one<{ name: string }>("SELECT name FROM place WHERE folded = ?", [
+          folded,
+        ]);
         if (taken !== null) throw new PlaceNameTaken(taken.name);
         const row: PlaceRow = { id: options.newId(), name, lat, lon, created_at: options.now() };
-        await tx.run("INSERT INTO place (id, name, lat, lon, created_at) VALUES (?, ?, ?, ?, ?)", [
-          row.id,
-          row.name,
-          row.lat,
-          row.lon,
-          row.created_at,
-        ]);
+        await tx.run(
+          "INSERT INTO place (id, name, folded, lat, lon, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+          [row.id, row.name, folded, row.lat, row.lon, row.created_at],
+        );
         return placeOf(row);
       });
     },

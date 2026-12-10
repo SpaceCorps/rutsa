@@ -18,7 +18,9 @@ const HANDLE = { width: 36, height: 5 };
  * The sheet over the bottom of the map (G2, docs/spec.md 15.4), above the switcher: folded, the km
  * of today and of this month; pulled up by its handle (or tapped), the trips of today and
  * yesterday, with the way to History. It settles as `view/map-sheet.ts` says, at once when the
- * phone asks for less motion. To a screen reader its top is a button that opens and folds it.
+ * phone asks for less motion. To a screen reader its top is a button that opens and folds it. It
+ * folds by itself when something is picked on the map (`folded`), whose card it would cover (issue
+ * #13); pulled up again, it stays open.
  */
 export function MapSheet({
   today,
@@ -28,6 +30,7 @@ export function MapSheet({
   onHistory,
   bottom,
   openHeight,
+  folded = false,
 }: {
   /** The km of today and of this month, as the screen shows them. */
   today: string;
@@ -40,6 +43,8 @@ export function MapSheet({
   bottom: number;
   /** Its height when open. */
   openHeight: number;
+  /** Folds it when it turns true: something picked on the map, whose card is under it. */
+  folded?: boolean;
 }) {
   const theme = useTheme();
   const reduceMotion = useReduceMotion();
@@ -62,6 +67,11 @@ export function MapSheet({
     },
     [height, open, reduceMotion],
   );
+
+  // Something picked on the map: an open sheet folds, so its card shows (issue #13).
+  useEffect(() => {
+    if (folded && stateNow.current === "open") goTo("folded");
+  }, [folded, goTo]);
 
   // A new size of the screen (turned, the switcher grown): an open sheet takes the new height.
   useEffect(() => {

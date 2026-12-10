@@ -24,6 +24,18 @@ describe("the first Start", () => {
     expect(firstStep(true, "granted")).toBe("begin");
   });
 
+  test("location allowed on the way to the map: the note to keep the app running comes first, once (issue #13)", () => {
+    // Show my location asked for the permission and read the explanation, without the note.
+    expect(firstStep(true, "granted", false)).toBe("guide");
+    expect(firstStep(true, "granted", true)).toBe("begin");
+    // Back from the settings with location allowed: the note too, if it was never shown.
+    expect(stepOnReturn("granted", false)).toBe("guide");
+    expect(stepOnReturn("granted", true)).toBe("begin");
+    // What stands in the way is shown as before.
+    expect(firstStep(true, "blocked", false)).toBe("blocked");
+    expect(firstStep(false, "granted", false)).toBe("disclosure");
+  });
+
   test("a permission that was never asked shows the explanation again, whose button asks", () => {
     expect(firstStep(true, "ask")).toBe("disclosure");
   });

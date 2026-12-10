@@ -1,7 +1,7 @@
 import { Banner, Button, Text, useWords } from "@obop/ui-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { DISCLOSURE_ACCEPTED } from "../../core/settings.ts";
+import { DISCLOSURE_ACCEPTED, GUIDE_SHOWN } from "../../core/settings.ts";
 import { t } from "../../i18n/index.ts";
 import { Screen } from "../components/Screen.tsx";
 import { CannotRecord, ensureRecording, resumeTrip, startTrip } from "../../native/actions.ts";
@@ -91,6 +91,16 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
   useEffect(() => {
     current.current = step;
   }, [step]);
+  // Whether the note on keeping the app running was shown once: kept when it shows, so a Start
+  // after location was allowed on the way to the map still shows it first (issue #13).
+  const guideSeen = useRef(true);
+  useEffect(() => {
+    if (step !== "guide" || next === "locate") return;
+    guideSeen.current = true;
+    void getSettings()
+      .then((settings) => settings.set(GUIDE_SHOWN, new Date().toISOString()))
+      .catch(() => undefined);
+  }, [step, next]);
 
   /** Asks the system, with the return of its dialog not taken for a return from the settings. */
   const ask = useCallback(async <T,>(question: () => Promise<T>): Promise<T> => {
@@ -146,7 +156,9 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const accepted = (await (await getSettings()).get(DISCLOSURE_ACCEPTED)) !== null;
+      const settings = await getSettings();
+      const accepted = (await settings.get(DISCLOSURE_ACCEPTED)) !== null;
+      guideSeen.current = (await settings.get(GUIDE_SHOWN)) !== null;
       const access = await locationAccess();
       if (next === "locate") {
         const on = await servicesOn();
@@ -154,7 +166,7 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
         return;
       }
       if (!alive) return;
-      const first = firstStep(accepted, access);
+      const first = firstStep(accepted, access, guideSeen.current);
       // The driver pressed Start to come here.
       if (first === "begin") void begin(true);
       else setStep(first);
@@ -189,7 +201,7 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
           }
           locationAccess().then(
             (access) => {
-              const after = stepOnReturn(access);
+              const after = stepOnReturn(access, guideSeen.current);
               // No dialog here: the driver went to the settings for the location.
               if (after === "begin") void begin(false);
               else setStep(after);

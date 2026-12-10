@@ -50,11 +50,17 @@ export function stepAfterAccess(access: LocationAccess): Step {
  * The first step of a Start: the disclosure until it has been read; after that a granted
  * permission goes straight to the trip (`begin`), and whatever stands in the way is shown with its
  * way on. A permission that was not asked yet shows the disclosure again, whose button shows the
- * system dialog.
+ * system dialog. The note on keeping the app running (`guide`) comes once before the first trip
+ * also when location was allowed on the way to the map (Show my location), which skips it
+ * (`guideSeen`, issue #13).
  */
-export function firstStep(accepted: boolean, access: LocationAccess): Step | "begin" {
+export function firstStep(
+  accepted: boolean,
+  access: LocationAccess,
+  guideSeen = true,
+): Step | "begin" {
   if (!accepted) return "disclosure";
-  if (access === "granted") return "begin";
+  if (access === "granted") return guideSeen ? "begin" : "guide";
   if (access === "ask") return "disclosure";
   return stepAfterAccess(access);
 }
@@ -90,8 +96,9 @@ export function waitsForFix(step: Step): boolean {
  * the trip starts without another tap (US-18 AC5); the start itself finds a location switch that
  * is still off. Otherwise the step shows what still stands in the way.
  */
-export function stepOnReturn(access: LocationAccess): Step | "begin" {
-  return access === "granted" ? "begin" : stepAfterAccess(access);
+export function stepOnReturn(access: LocationAccess, guideSeen = true): Step | "begin" {
+  if (access === "granted") return guideSeen ? "begin" : "guide";
+  return stepAfterAccess(access);
 }
 
 /**

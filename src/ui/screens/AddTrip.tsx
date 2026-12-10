@@ -1,6 +1,6 @@
 import { Banner, Text, useTheme, useWords } from "@obop/ui-native";
 import { useCallback, useState } from "react";
-import { Alert, View } from "react-native";
+import { Alert, Keyboard, View } from "react-native";
 import { DETAIL_MAX } from "../../core/details.ts";
 import {
   FAST_KMH,
@@ -260,7 +260,12 @@ export function AddTrip({ store, nav }: { store: TripRepository; nav: Nav }) {
               empty={empty}
               hint={t("manual.route.hint")}
               label={t("manual.route")}
-              onOpen={() => setMarking(true)}
+              onOpen={() => {
+                // The keyboard goes first: a field still being typed in would not take the name
+                // the map gives From or To (issue #13).
+                Keyboard.dismiss();
+                setMarking(true);
+              }}
               testID="manual-route"
             />
           )}

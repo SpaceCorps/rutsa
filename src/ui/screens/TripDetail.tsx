@@ -394,7 +394,11 @@ export function TripDetail({
                   label={editing ? t("trip.route.mark") : t("trip.route.card")}
                   onOpen={
                     editing
-                      ? () => setMarking(true)
+                      ? () => {
+                          // As on Manual add: a field being typed in takes no name from the map.
+                          Keyboard.dismiss();
+                          setMarking(true);
+                        }
                       : () => nav.push({ name: "route", id: trip.id })
                   }
                   testID="trip-route"

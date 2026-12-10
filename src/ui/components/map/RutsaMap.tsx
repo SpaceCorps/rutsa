@@ -150,9 +150,11 @@ export function RutsaMap({
   places?: PlaceFeatures;
   /**
    * Something drawn at a place of the map, over everything (G4): the pin of a long press with its
-   * buttons, or the words over a route's end. Its bottom middle stands on the place.
+   * buttons, or the words over a route's end. Its bottom middle stands on the place. `id` names
+   * what it shows: a new one draws it anew, since the view MapLibre puts on the map keeps the size
+   * and place of what it drew first (a saved place's name came out where the pin had been, issue #13).
    */
-  annotation?: { at: LngLat; content: ReactElement } | null;
+  annotation?: { id: string; at: LngLat; content: ReactElement } | null;
   /** A route marked by hand (G4b): its line, red as a trip's, and its points. */
   plan?: PlanFeatures;
   /** `true` while a trip records: the marked route fades under the trip's own line. */
@@ -376,7 +378,8 @@ export function RutsaMap({
       )}
       {annotation === null ? null : (
         <ViewAnnotation
-          id="annotation"
+          key={annotation.id}
+          id={`annotation-${annotation.id}`}
           lngLat={[annotation.at[0], annotation.at[1]]}
           anchor="bottom"
         >

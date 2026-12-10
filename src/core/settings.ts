@@ -17,6 +17,13 @@ export const DISCLOSURE_ACCEPTED = "disclosure_accepted_at";
  */
 export const NOTIFICATIONS_ASKED = "notifications_asked_at";
 
+/**
+ * When the note on keeping the app running (the guide of the permissions) was shown: once before
+ * the first trip, also when location was allowed on the way to the map, which does not show it
+ * (issue #13).
+ */
+export const GUIDE_SHOWN = "guide_shown_at";
+
 /** The look the driver chose in the menu of the home screen: `system`, `light` or `dark`. */
 export const THEME = "theme";
 
@@ -40,6 +47,7 @@ export const SETTING_KEYS = [
   NOTIFICATIONS_ASKED,
   THEME,
   NETWORK_NOTICE,
+  GUIDE_SHOWN,
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
