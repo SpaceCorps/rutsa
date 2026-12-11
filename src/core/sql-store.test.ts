@@ -8,6 +8,7 @@ import {
   type TripRepository,
 } from "./repository.ts";
 import { migrate } from "./schema.ts";
+import { lineMeters } from "./route-line.ts";
 import type { SqlDb } from "./sql.ts";
 import { createSqlStore } from "./sql-store.ts";
 import type { NewFix, Trip } from "./types.ts";
@@ -557,6 +558,110 @@ describe("trips added by hand", () => {
     });
     // A trip added by hand does not block recording.
     expect(await store.activeTrip()).toBeNull();
+  });
+
+  test("keep the route they were marked with, in order, and drop it with the trip (G4c)", async () => {
+    const route = [
+      { lat: 59.3326, lon: 18.0649 },
+      { lat: 59.3345, lon: 18.0712 },
+      { lat: 59.3312, lon: 18.0758 },
+    ];
+    const trip = await store.addManualTrip({
+      startedAt: T0,
+      endedAt: T0 + 30 * MIN,
+      distanceM: 900,
+      route,
+    });
+    expect(await store.marks(trip.id)).toEqual(route);
+    // A trip without one, recorded or added by hand before G4c, has none.
+    const typed = await store.addManualTrip({
+      startedAt: T0 + 60 * MIN,
+      endedAt: T0 + 90 * MIN,
+      distanceM: 1000,
+    });
+    expect(await store.marks(typed.id)).toEqual([]);
+    expect(await store.marks("nobody")).toEqual([]);
+    await store.deleteTrip(trip.id);
+    expect(await store.marks(trip.id)).toEqual([]);
+  });
+
+  test("a route of one point, or with a point off the Earth, is refused and nothing is stored", async () => {
+    const base = { startedAt: T0, endedAt: T0 + MIN, distanceM: 1000 };
+    await expect(
+      store.addManualTrip({ ...base, route: [{ lat: 59.33, lon: 18.06 }] }),
+    ).rejects.toThrow(RangeError);
+    await expect(
+      store.addManualTrip({
+        ...base,
+        route: [
+          { lat: 59.33, lon: 18.06 },
+          { lat: 95, lon: 18.06 },
+        ],
+      }),
+    ).rejects.toThrow();
+    expect(await store.listTrips()).toEqual([]);
+  });
+
+  test("their route can be marked again, and their km are the length of the new line (issue #11)", async () => {
+    const trip = await store.addManualTrip({
+      startedAt: T0,
+      endedAt: T0 + 30 * MIN,
+      distanceM: 1112,
+      route: [
+        { lat: 59.33, lon: 18.06 },
+        { lat: 59.34, lon: 18.06 },
+      ],
+    });
+    // A point on the way, east of the line: the km grow to the two straight lines through it.
+    const along = [
+      { lat: 59.33, lon: 18.06 },
+      { lat: 59.335, lon: 18.07 },
+      { lat: 59.34, lon: 18.06 },
+    ];
+    const changed = await store.updateRoute(trip.id, along);
+    expect(await store.marks(trip.id)).toEqual(along);
+    expect(changed.distanceM).toBe(Math.round(lineMeters(along)));
+    expect(changed.distanceM).toBeGreaterThan(1112);
+    // Read again: the trip keeps them.
+    expect((await store.getTrip(trip.id))?.distanceM).toBe(changed.distanceM);
+  });
+
+  test("a route that cannot be kept changes nothing, nor does a recorded trip (issue #11)", async () => {
+    const route = [
+      { lat: 59.33, lon: 18.06 },
+      { lat: 59.34, lon: 18.06 },
+    ];
+    const trip = await store.addManualTrip({
+      startedAt: T0,
+      endedAt: T0 + 30 * MIN,
+      distanceM: 1112,
+      route,
+    });
+    const refused = [
+      [{ lat: 59.33, lon: 18.06 }],
+      [
+        { lat: 59.33, lon: 18.06 },
+        { lat: 59.33, lon: 18.06 },
+      ],
+      [
+        { lat: 59.33, lon: 18.06 },
+        { lat: 40.4, lon: -3.7 },
+      ],
+    ];
+    for (const points of refused) {
+      await expect(store.updateRoute(trip.id, points)).rejects.toThrow(RangeError);
+    }
+    // A point off the Earth: the table refuses it, and the old route stays whole.
+    await expect(
+      store.updateRoute(trip.id, [route[0]!, { lat: 95, lon: 18.06 }]),
+    ).rejects.toThrow();
+    expect(await store.marks(trip.id)).toEqual(route);
+    expect((await store.getTrip(trip.id))?.distanceM).toBe(1112);
+
+    const recorded = await store.startTrip(T0 + 60 * MIN);
+    await store.stopTrip(recorded.id, T0 + 61 * MIN);
+    await expect(store.updateRoute(recorded.id, route)).rejects.toThrow(RangeError);
+    await expect(store.updateRoute("nobody", route)).rejects.toThrow(TripNotFound);
   });
 
   test("an end before the start or a distance below 0 is refused", async () => {

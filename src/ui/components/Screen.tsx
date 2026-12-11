@@ -43,8 +43,29 @@ export type ScreenProps = {
    * when the inset holds its room).
    */
   floatingHeaderHeight?: number;
+  /**
+   * The content fills the whole screen, to its edges and under the system bars, with no header, no
+   * scrolling and no padding: the map of the home screen (G2), which lays out what lies over it
+   * with the insets itself. `title` is not shown then.
+   */
+  bare?: boolean;
+  /**
+   * A layer lies over the whole screen (the map of a route over a trip's form): TalkBack and
+   * VoiceOver skip the screen and read the layer only, as the eye sees it (issue #8).
+   */
+  covered?: boolean;
+  /** A bare screen's layer over its content (the search over the map), read alone while `covered`. */
+  layer?: ReactNode;
   children: ReactNode;
 };
+
+/** What a screen reader skips while a layer lies over it (issue #8), on Android and on iOS. */
+export function hiddenWhile(covered: boolean) {
+  return {
+    importantForAccessibility: covered ? ("no-hide-descendants" as const) : ("auto" as const),
+    accessibilityElementsHidden: covered,
+  };
+}
 
 /**
  * Whether a screen moves for the keyboard itself. Android resizes the window when the keyboard
@@ -105,12 +126,25 @@ export function Screen({
   footerToEdges = false,
   footerBare = false,
   floatingHeaderHeight,
+  bare = false,
+  covered = false,
+  layer,
   children,
 }: ScreenProps) {
   const t = useTheme();
   const insets = useInsets();
   const words = useWords();
   const window = useWindowDimensions();
+  if (bare) {
+    return (
+      <View style={{ flex: 1, backgroundColor: t.c.bg }} testID="screen-bare">
+        <View style={{ flex: 1 }} {...hiddenWhile(covered)}>
+          {children}
+        </View>
+        {layer}
+      </View>
+    );
+  }
   const inline = compactInLandscape && window.width > window.height;
   const back = onBack ? (
     <Button label={words.back} variant="ghost" onPress={onBack} fit={backAtStart || inline} />
@@ -227,10 +261,12 @@ export function Screen({
   // iOS does not resize the window for the keyboard (Android does): the whole screen pads itself, so
   // that the field and the footer button stay above the keyboard.
   return screenAvoidsKeyboard(Platform.OS) ? (
-    <KeyboardAvoidingView behavior="padding" style={frame}>
+    <KeyboardAvoidingView behavior="padding" style={frame} {...hiddenWhile(covered)}>
       {content}
     </KeyboardAvoidingView>
   ) : (
-    <View style={frame}>{content}</View>
+    <View style={frame} {...hiddenWhile(covered)}>
+      {content}
+    </View>
   );
 }

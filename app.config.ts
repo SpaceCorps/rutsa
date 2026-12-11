@@ -3,7 +3,6 @@ import { withAppBuildGradle, withInfoPlist, type ConfigPlugin } from "expo/confi
 import { identity } from "./config/identity.ts";
 import { iosBundleId, withoutDevClientEntries, withoutFetchMode } from "./config/ios.ts";
 import { NATIVE_TEXTS } from "./config/native-texts.ts";
-import { withReleaseWithoutInternet } from "./config/release-manifest.ts";
 
 // The id is a placeholder until the owner rules (config/identity.ts). A test build for iOS signed
 // with a free Apple ID sets OBOP_IOS_BUNDLE_ID to another id (config/ios.ts).
@@ -105,7 +104,11 @@ const config: ExpoConfig = {
         locationWhenInUsePermission: NATIVE_TEXTS.en.locationWhenInUse,
       },
     ],
+    // The map (G1, docs/spec.md 14.3): MapLibre's own location engine on Android, not Google Play
+    // Services. Rutsa draws its position itself, so MapLibre never locates anything; the option
+    // only keeps Google's library out of the build.
+    ["@maplibre/maplibre-react-native", { android: { locationEngine: "default" } }],
   ],
 };
 
-export default withReleaseWithoutInternet(withIosPlistCleanup(withMinSdk(config)));
+export default withIosPlistCleanup(withMinSdk(config));

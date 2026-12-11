@@ -2,9 +2,9 @@
  * What changed in the store: `trips` when an action changed a trip (Start, Pause, Stop, its
  * details, a trip added or deleted), `fixes` when the location task stored positions of the open
  * trip. A list of trips does not change with a position, so it reads again on `trips` only; the
- * count of the open trip reads on both.
+ * count of the open trip reads on both. `places` when a saved place was added or deleted (G4).
  */
-export type Change = "trips" | "fixes";
+export type Change = "trips" | "fixes" | "places";
 
 /**
  * A signal that the trips have changed. The screens that are open read again when it fires. It

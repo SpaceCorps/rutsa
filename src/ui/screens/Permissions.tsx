@@ -1,12 +1,13 @@
 import { Banner, Button, Text, useWords } from "@obop/ui-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { DISCLOSURE_ACCEPTED } from "../../core/settings.ts";
+import { DISCLOSURE_ACCEPTED, GUIDE_SHOWN } from "../../core/settings.ts";
 import { t } from "../../i18n/index.ts";
 import { Screen } from "../components/Screen.tsx";
 import { CannotRecord, ensureRecording, resumeTrip, startTrip } from "../../native/actions.ts";
 import {
   locationAccess,
+  locationReadiness,
   notificationsAllowed,
   openLocationSettings,
   openSettings,
@@ -18,10 +19,14 @@ import { onReturnFromAway } from "../system/foreground.ts";
 import { tOs } from "../system/os-text.ts";
 import {
   firstStep,
+  locateAfterAccess,
+  locateFirstStep,
+  locateOnReturn,
   stepAfterAccess,
   stepAfterRefusal,
   stepOnReturn,
   waitsForFix,
+  type LocateStep,
   type LocationAccess,
   type Step,
 } from "../../core/permission-flow.ts";
@@ -51,7 +56,15 @@ async function carryOut(next: Next): Promise<void> {
       if (ensured.kind === "blocked") throw new CannotRecord(ensured.reason);
       return;
     }
+    case "locate":
+      // Nothing to start: the map shows the position once location is allowed (G2b).
+      return;
   }
+}
+
+/** Whether location is switched on for the whole phone (Android reads a permission granted with it off). */
+async function servicesOn(): Promise<boolean> {
+  return (await locationReadiness().catch(() => "ready" as const)) !== "services_off";
 }
 
 /**
@@ -78,6 +91,16 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
   useEffect(() => {
     current.current = step;
   }, [step]);
+  // Whether the note on keeping the app running was shown once: kept when it shows, so a Start
+  // after location was allowed on the way to the map still shows it first (issue #13).
+  const guideSeen = useRef(true);
+  useEffect(() => {
+    if (step !== "guide" || next === "locate") return;
+    guideSeen.current = true;
+    void getSettings()
+      .then((settings) => settings.set(GUIDE_SHOWN, new Date().toISOString()))
+      .catch(() => undefined);
+  }, [step, next]);
 
   /** Asks the system, with the return of its dialog not taken for a return from the settings. */
   const ask = useCallback(async <T,>(question: () => Promise<T>): Promise<T> => {
@@ -93,6 +116,15 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
   const notifications = useCallback(
     (byTap: boolean): Promise<boolean> => notificationsAtStart(byTap, ask),
     [ask],
+  );
+
+  /** On the way to the position: an end goes back to the map, any other step is shown. */
+  const locateTo = useCallback(
+    (next: LocateStep) => {
+      if (next === "done") nav.back();
+      else setStep(next);
+    },
+    [nav],
   );
 
   /** Starts the trip; `byTap` is false for the start that goes on by itself after the settings. */
@@ -124,10 +156,17 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const accepted = (await (await getSettings()).get(DISCLOSURE_ACCEPTED)) !== null;
+      const settings = await getSettings();
+      const accepted = (await settings.get(DISCLOSURE_ACCEPTED)) !== null;
+      guideSeen.current = (await settings.get(GUIDE_SHOWN)) !== null;
       const access = await locationAccess();
+      if (next === "locate") {
+        const on = await servicesOn();
+        if (alive) locateTo(locateFirstStep(accepted, access, on));
+        return;
+      }
       if (!alive) return;
-      const first = firstStep(accepted, access);
+      const first = firstStep(accepted, access, guideSeen.current);
       // The driver pressed Start to come here.
       if (first === "begin") void begin(true);
       else setStep(first);
@@ -153,9 +192,16 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
             () => undefined,
           );
           if (!waitsForFix(current.current)) return;
+          if (next === "locate") {
+            Promise.all([locationAccess(), servicesOn()]).then(
+              ([access, on]) => locateTo(locateOnReturn(access, on)),
+              () => undefined,
+            );
+            return;
+          }
           locationAccess().then(
             (access) => {
-              const after = stepOnReturn(access);
+              const after = stepOnReturn(access, guideSeen.current);
               // No dialog here: the driver went to the settings for the location.
               if (after === "begin") void begin(false);
               else setStep(after);
@@ -164,20 +210,27 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
           );
         },
       ),
-    [begin],
+    [begin, next, locateTo],
   );
 
-  const accept = async () => {
-    await (await getSettings()).set(DISCLOSURE_ACCEPTED, new Date().toISOString());
-    const access = await ask(requestLocation);
+  /** After the system dialog: the step of the way the driver is on. */
+  const afterDialog = async (access: LocationAccess) => {
+    if (next === "locate") {
+      // No note about the notifications: they are for a recording.
+      locateTo(locateAfterAccess(access, await servicesOn()));
+      return;
+    }
     setStep(stepAfterAccess(access));
     if (access === "granted") setNotificationsOff(!(await notifications(true)));
   };
 
+  const accept = async () => {
+    await (await getSettings()).set(DISCLOSURE_ACCEPTED, new Date().toISOString());
+    await afterDialog(await ask(requestLocation));
+  };
+
   const askAgain = async () => {
-    const access = await ask(requestLocation);
-    setStep(stepAfterAccess(access));
-    if (access === "granted") setNotificationsOff(!(await notifications(true)));
+    await afterDialog(await ask(requestLocation));
   };
 
   // Back to where the driver was: the round button at the left of the header.
@@ -224,12 +277,16 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
     );
   }
 
+  // On the way to the position the steps say what comes back: the map, not a trip.
+  const locating = next === "locate";
+
   if (step === "denied") {
+    const deniedTitle = t(locating ? "permission.denied.title.locate" : "permission.denied.title");
     return (
       <Screen
         floatingHeaderHeight={HEADER_BUTTON}
-        title={t("permission.denied.title")}
-        titleSlot={header(t("permission.denied.title"))}
+        title={deniedTitle}
+        titleSlot={header(deniedTitle)}
         footerBare
         footer={
           <>
@@ -243,8 +300,8 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
       >
         <Banner
           tone="warning"
-          title={t("permission.denied.title")}
-          message={t("permission.denied.message")}
+          title={deniedTitle}
+          message={t(locating ? "permission.denied.message.locate" : "permission.denied.message")}
         />
       </Screen>
     );
@@ -260,10 +317,10 @@ export function Permissions({ nav, next }: { nav: Nav; next: Next }) {
           : t("permission.services.title");
     const message =
       step === "blocked"
-        ? t("permission.blocked.message")
+        ? t(locating ? "permission.blocked.message.locate" : "permission.blocked.message")
         : step === "approximate"
           ? t("permission.approximate.message")
-          : tOs("permission.services.message");
+          : tOs(locating ? "permission.services.message.locate" : "permission.services.message");
     return (
       <Screen
         floatingHeaderHeight={HEADER_BUTTON}

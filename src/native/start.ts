@@ -1,5 +1,5 @@
 import type { Trip } from "../core/types.ts";
-import { DISCLOSURE_ACCEPTED, NOTIFICATIONS_ASKED } from "../core/settings.ts";
+import { DISCLOSURE_ACCEPTED, GUIDE_SHOWN, NOTIFICATIONS_ASKED } from "../core/settings.ts";
 import { firstStep, notificationsStep } from "../core/permission-flow.ts";
 import { CannotRecord, startTrip } from "./actions.ts";
 import { locationAccess, notificationsAllowed, requestNotifications } from "./permissions.ts";
@@ -32,8 +32,10 @@ export async function notificationsAtStart(
  * then shows what stands in the way. Other failures are thrown.
  */
 export async function startWhenReady(): Promise<Trip | null> {
-  const accepted = (await (await getSettings()).get(DISCLOSURE_ACCEPTED)) !== null;
-  if (firstStep(accepted, await locationAccess()) !== "begin") return null;
+  const settings = await getSettings();
+  const accepted = (await settings.get(DISCLOSURE_ACCEPTED)) !== null;
+  const guideSeen = (await settings.get(GUIDE_SHOWN)) !== null;
+  if (firstStep(accepted, await locationAccess(), guideSeen) !== "begin") return null;
   // The notifications are only read here, or asked once by this tap; the status banner says
   // when they are off.
   await notificationsAtStart(true).catch(() => true);

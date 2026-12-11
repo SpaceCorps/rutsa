@@ -34,12 +34,12 @@ export const TAB_BAR_ROOM = BAR + LIFT + 4;
 const TAB_LOOK: Readonly<Record<Tab, { icon: IconName; label: MessageKey }>> = {
   profile: { icon: "person", label: "tabs.profile" },
   history: { icon: "clock", label: "tabs.history" },
-  record: { icon: "record", label: "tabs.record" },
+  map: { icon: "map", label: "tabs.map" },
 };
 
 /**
  * The switcher at the bottom of the tabs, as in Telegram: a round-ended panel that lies over the
- * screen, with the record widget (`header`) over History, Record (the home screen) and Profile; the
+ * screen, with the record widget (`header`) over History, Map (the home screen) and Profile; the
  * tab shown is marked. It is at the bottom of every screen, the footer of the app: on a screen over
  * the tabs no tab is marked. A placeholder of its look: stage 2 makes it finer.
  */

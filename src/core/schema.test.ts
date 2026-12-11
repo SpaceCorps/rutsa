@@ -23,7 +23,7 @@ describe("migrate", () => {
     expect(await schemaVersion(db)).toBe(0);
     expect(await migrate(db)).toEqual({ from: 0, to: SCHEMA_VERSION });
     expect(await schemaVersion(db)).toBe(SCHEMA_VERSION);
-    expect(await tables(db)).toEqual(["meta", "point", "segment", "trip"]);
+    expect(await tables(db)).toEqual(["meta", "place", "point", "segment", "trip", "trip_mark"]);
   });
 
   test("a file that is up to date is left as it is, with its trips", async () => {
@@ -352,6 +352,21 @@ describe("the rules of the tables", () => {
     await segment(["t1", 2, 2_000]);
     await db.run("DELETE FROM trip WHERE id = ?", ["t1"]);
     expect(await db.one("SELECT COUNT(*) AS n FROM segment")).toEqual({ n: 0 });
+  });
+
+  test("the marked route of a trip: once per sequence number, on the Earth, gone with its trip (G4c)", async () => {
+    const mark = (values: SqlValue[]) =>
+      db.run("INSERT INTO trip_mark (trip_id, seq, lat, lon) VALUES (?, ?, ?, ?)", values);
+    await expect(mark(["nobody", 1, 59.33, 18.06])).rejects.toThrow();
+    await trip({ source: "manual", state: "ended", ended_at: 2_000, distance_m: 1_000 });
+    await mark(["t1", 1, 59.33, 18.06]);
+    await mark(["t1", 2, 59.34, 18.07]);
+    await expect(mark(["t1", 2, 59.35, 18.08])).rejects.toThrow();
+    await expect(mark(["t1", 0, 59.35, 18.08])).rejects.toThrow();
+    await expect(mark(["t1", 3, 91, 18.08])).rejects.toThrow();
+    await expect(mark(["t1", 3, 59.35, 181])).rejects.toThrow();
+    await db.run("DELETE FROM trip WHERE id = ?", ["t1"]);
+    expect(await db.one("SELECT COUNT(*) AS n FROM trip_mark")).toEqual({ n: 0 });
   });
 
   test("a setting is kept once per key and always has a value", async () => {
