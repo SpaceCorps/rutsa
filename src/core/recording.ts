@@ -189,7 +189,10 @@ export function createRecording(deps: {
         await location.stop().catch(() => undefined);
         return trip === null ? { kind: "none" } : { kind: "paused", trip };
       }
-      if (now() - trip.segmentStartedAt < JUST_STARTED_MS) return { kind: "just_started", trip };
+      // A clock set back since the start gives a negative age: that is no start a moment ago, and
+      // the updates are checked as at any other time (issue #6).
+      const age = now() - trip.segmentStartedAt;
+      if (age >= 0 && age < JUST_STARTED_MS) return { kind: "just_started", trip };
       // Asked before anything else: updates that still run say nothing about a location switched
       // off since, and the driver learns of it now, not when the last position grows old.
       const ready = await location.readiness();

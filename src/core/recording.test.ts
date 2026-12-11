@@ -394,6 +394,14 @@ describe("the check when the app opens or comes back to the front", () => {
     expect(location.running).toBe(true);
   });
 
+  test("a clock set back after Start is no start a moment ago: dead updates are started again", async () => {
+    const trip = await recording.start();
+    processEnded();
+    clock -= 5 * MIN;
+    expect(await recording.ensure()).toEqual({ kind: "restarted", trip });
+    expect(location.starts).toBe(2);
+  });
+
   test("location switched off while the updates still run is said at once, and they are left running", async () => {
     const trip = await recording.start();
     await storeDelivery(store, drive(3, 0));

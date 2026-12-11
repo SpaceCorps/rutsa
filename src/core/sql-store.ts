@@ -1,6 +1,8 @@
 import type { LatLon } from "@obop/trip-core";
 import { cleanDetails, type StoredDetails } from "./details.ts";
-import { analyseRecorded, progressOf, type SegmentTimes } from "./progress.ts";
+import { CLOCK_RIGHT, FUTURE_FIX_MS, observeClock, type ClockOffset } from "./clock.ts";
+import { plausible } from "./fix.ts";
+import { analyseRecorded, progressOf, startsOf, type SegmentTimes } from "./progress.ts";
 import { checkRoute } from "./manual.ts";
 import {
   TripAlreadyActive,
@@ -155,14 +157,56 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
   /** The segments of a trip: their starts by segment number, and their ends (`null` while open). */
   const readSegments = async (q: SqlTx, tripId: string): Promise<SegmentTimes[]> =>
     (
-      await q.all<{ segment: number; started_at: number; ended_at: number | null }>(
-        "SELECT segment, started_at, ended_at FROM segment WHERE trip_id = ? ORDER BY segment",
+      await q.all<{
+        segment: number;
+        started_at: number;
+        ended_at: number | null;
+        clock_offset_ms: number;
+      }>(
+        "SELECT segment, started_at, ended_at, clock_offset_ms FROM segment WHERE trip_id = ? ORDER BY segment",
         [tripId],
       )
-    ).map((s) => ({ segment: s.segment, startedAt: s.started_at, endedAt: s.ended_at }));
+    ).map((s) => ({
+      segment: s.segment,
+      startedAt: s.started_at,
+      endedAt: s.ended_at,
+      clockOffsetMs: s.clock_offset_ms,
+    }));
 
+  /** The starts of a trip's segments in the clock of the positions (`startsOf`). */
   const readStarts = async (q: SqlTx, tripId: string): Promise<Map<number, number>> =>
-    new Map((await readSegments(q, tripId)).map((s) => [s.segment, s.startedAt]));
+    startsOf(await readSegments(q, tripId));
+
+  /** The offset of the phone's clock (`clock.ts`); right until a delivery said otherwise. */
+  const readClock = async (q: SqlTx): Promise<ClockOffset> => {
+    const row = await q.one<{
+      offset_ms: number;
+      run_lag_ms: number | null;
+      run_last_t: number | null;
+      run_count: number;
+    }>("SELECT offset_ms, run_lag_ms, run_last_t, run_count FROM clock WHERE id = 1");
+    if (!row) return CLOCK_RIGHT;
+    const run =
+      row.run_lag_ms !== null && row.run_last_t !== null && row.run_count > 0
+        ? { lagMs: row.run_lag_ms, lastT: row.run_last_t, count: row.run_count }
+        : null;
+    return { offsetMs: row.offset_ms, run };
+  };
+
+  const writeClock = (q: SqlTx, clock: ClockOffset) =>
+    q.run(
+      `INSERT INTO clock (id, offset_ms, run_lag_ms, run_last_t, run_count) VALUES (1, ?, ?, ?, ?)
+        ON CONFLICT (id) DO UPDATE SET offset_ms = excluded.offset_ms, run_lag_ms = excluded.run_lag_ms,
+          run_last_t = excluded.run_last_t, run_count = excluded.run_count`,
+      [clock.offsetMs, clock.run?.lagMs ?? null, clock.run?.lastT ?? null, clock.run?.count ?? 0],
+    );
+
+  /** A new segment of a trip from `at`, held to the offset of the phone's clock now. */
+  const insertSegment = async (q: SqlTx, tripId: string, segment: number, at: number) =>
+    q.run(
+      "INSERT INTO segment (trip_id, segment, started_at, clock_offset_ms) VALUES (?, ?, ?, ?)",
+      [tripId, segment, at, (await readClock(q)).offsetMs],
+    );
 
   /** Ends the open segment of a trip at `at` (not before its start); a closed one is left as it is. */
   const endSegment = (q: SqlTx, trip: Trip, at: number) =>
@@ -182,10 +226,7 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
             VALUES (?, 'recording', 'recorded', ?, 1, (${NEXT_NUMBER}))`,
           [id, at],
         );
-        await tx.run("INSERT INTO segment (trip_id, segment, started_at) VALUES (?, 1, ?)", [
-          id,
-          at,
-        ]);
+        await insertSegment(tx, id, 1, at);
         return mustRead(tx, id);
       }),
 
@@ -194,19 +235,37 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
       return row ? toTrip(row) : null;
     },
 
-    appendFixes: async (tripId, fixes: readonly NewFix[]) => {
+    appendFixes: async (tripId, fixes: readonly NewFix[], now?: number) => {
       if (fixes.length === 0) return 0;
       return db.transaction(async (tx) => {
         const trip = await readTrip(tx, tripId);
         // A delivery that arrives after Pause or Stop, or for a deleted trip, is dropped quietly.
         if (!trip || trip.state !== "recording") return 0;
+        // The phone's clock against the positions' (issue #6): the delivery is measured, the
+        // segment is held to the offset when it went up, and the start of the segment and the
+        // latest time a position may have are put in the clock of the positions.
+        const times = fixes.filter(plausible).map((fix) => fix.t);
+        const at = now ?? (times.length === 0 ? 0 : Math.max(...times));
+        const before = await readClock(tx);
+        const clock = observeClock(before, at, times);
+        if (clock !== before) await writeClock(tx, clock);
+        await tx.run(
+          "UPDATE segment SET clock_offset_ms = ? WHERE trip_id = ? AND segment = ? AND clock_offset_ms < ?",
+          [clock.offsetMs, tripId, trip.segment, clock.offsetMs],
+        );
+        const held = await tx.one<{ clock_offset_ms: number }>(
+          "SELECT clock_offset_ms FROM segment WHERE trip_id = ? AND segment = ?",
+          [tripId, trip.segment],
+        );
+        const since = trip.segmentStartedAt - (held?.clock_offset_ms ?? clock.offsetMs);
+        const notAfter = at - clock.offsetMs + FUTURE_FIX_MS;
         // The last stored fix is read in the same transaction as the write, so two runs of the
         // location task cannot both build on the same one.
         const last = await tx.one<{ seq: number; t: number; lat: number; lon: number }>(
           "SELECT seq, t, lat, lon FROM point WHERE trip_id = ? ORDER BY seq DESC LIMIT 1",
           [tripId],
         );
-        const kept = acceptFixes(last ?? null, trip.segmentStartedAt, fixes, thinning);
+        const kept = acceptFixes(last ?? null, since, fixes, thinning, notAfter);
         let seq = (last?.seq ?? 0) + 1;
         for (const fix of kept) {
           await tx.run(
@@ -239,11 +298,7 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
           segment,
           tripId,
         ]);
-        await tx.run("INSERT INTO segment (trip_id, segment, started_at) VALUES (?, ?, ?)", [
-          tripId,
-          segment,
-          startedAt,
-        ]);
+        await insertSegment(tx, tripId, segment, startedAt);
         return mustRead(tx, tripId);
       }),
 
@@ -286,10 +341,7 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
           "UPDATE trip SET state = 'recording', started_at = ?, segment = 1 WHERE id = ?",
           [at, tripId],
         );
-        await tx.run("INSERT INTO segment (trip_id, segment, started_at) VALUES (?, 1, ?)", [
-          tripId,
-          at,
-        ]);
+        await insertSegment(tx, tripId, 1, at);
         return mustRead(tx, tripId);
       }),
 
@@ -412,7 +464,12 @@ export function createSqlStore(db: SqlDb, options: SqlStoreOptions): TripReposit
       db.transaction(async (tx) => {
         const trip = await readTrip(tx, tripId);
         if (!trip) return null;
-        return progressOf(trip, await readPoints(tx, tripId), await readSegments(tx, tripId));
+        return progressOf(
+          trip,
+          await readPoints(tx, tripId),
+          await readSegments(tx, tripId),
+          (await readClock(tx)).offsetMs,
+        );
       }),
 
     deleteTrip: (tripId) =>

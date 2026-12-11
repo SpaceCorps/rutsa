@@ -16,7 +16,7 @@ export interface Delivery {
  * What the background location task does with one delivery: the positions go to the active trip,
  * converted by `toFix` and chosen by `appendFixes`. A paused trip takes none and keeps the updates
  * running (Pause stops them itself, C4); with no active trip the updates are stopped. An
- * empty delivery changes nothing.
+ * empty delivery changes nothing. `now` is the phone's time at the delivery (`appendFixes`).
  *
  * In `mileage-app` this is the body of the task (`src/native/task.ts`); here it is pure, so it runs
  * in `vp test` against a real store, and `native/task.ts` only hands it the positions.
@@ -24,10 +24,11 @@ export interface Delivery {
 export async function storeDelivery(
   store: Pick<TripRepository, "activeTrip" | "appendFixes">,
   positions: readonly Position[],
+  now?: number,
 ): Promise<Delivery> {
   if (positions.length === 0) return { stored: 0, stopUpdates: false };
   const active = await store.activeTrip();
   if (active === null) return { stored: 0, stopUpdates: true };
-  const stored = await store.appendFixes(active.id, positions.map(toFix));
+  const stored = await store.appendFixes(active.id, positions.map(toFix), now);
   return { stored, stopUpdates: false };
 }

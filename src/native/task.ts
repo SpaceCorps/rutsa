@@ -28,7 +28,7 @@ TaskManager.defineTask<LocationTaskData>(LOCATION_TASK, async ({ data, error }) 
   const locations = data?.locations ?? [];
   if (locations.length === 0) return;
   try {
-    const { stored, stopUpdates } = await storeDelivery(await getStore(), locations);
+    const { stored, stopUpdates } = await storeDelivery(await getStore(), locations, Date.now());
     if (stopUpdates) {
       await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
     }
