@@ -38,8 +38,13 @@ async function ask(url: string, signal: AbortSignal): Promise<GeoAnswer> {
   signal.addEventListener("abort", cancel);
   try {
     const response = await fetch(url, { headers: HEADERS, signal: controller.signal });
+    // Cancelled while the answer came: the caller has moved on, and its newer request must not be
+    // overwritten by this one (issue #8). An answer already read is not cancelled by `fetch`.
+    if (signal.aborted) return { kind: "aborted" };
     if (!response.ok) return { kind: "failed" };
-    return { kind: "ok", results: readPhoton(await response.json()) };
+    const body: unknown = await response.json();
+    if (signal.aborted) return { kind: "aborted" };
+    return { kind: "ok", results: readPhoton(body) };
   } catch {
     if (signal.aborted) return { kind: "aborted" };
     // No network, or no answer in time: the same for the driver.

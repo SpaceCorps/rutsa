@@ -1,5 +1,6 @@
 import { NEAR_M, nearestPlace, type Place } from "../../core/places.ts";
 import { lineMeters } from "../../core/route-line.ts";
+import type { PlaceFeatures } from "./map-places.ts";
 import { routeBounds, type Bounds, type LngLat } from "./map-route.ts";
 
 /**
@@ -168,6 +169,29 @@ export function planFeatures(plan: Plan): PlanFeatures {
   plan.via.forEach((at, i) => stop("via", i, at));
   if (plan.to !== null) stop("to", 0, plan.to);
   return { type: "FeatureCollection", features };
+}
+
+/**
+ * The saved place a point of the route was set at, by its id: a tap on a place, a place found by
+ * the search and From here on a place give the point the place's own position. `null` when the
+ * point is elsewhere, or no place is drawn. MapLibre on Android gives a tap to the topmost source
+ * it hits only, and the points lie over the places, so a tap on such a point is turned into a tap
+ * on its place (issue #8: a round trip is ended by a tap on its start).
+ */
+export function placeUnder(
+  plan: PlanFeatures,
+  places: PlaceFeatures | undefined,
+  stop: StopRef,
+): string | null {
+  if (places === undefined) return null;
+  const index = stop.kind === "via" ? stop.index : 0;
+  for (const feature of plan.features) {
+    if (feature.geometry.type !== "Point" || !("index" in feature.properties)) continue;
+    if (feature.properties.kind !== stop.kind || feature.properties.index !== index) continue;
+    const key = keyOf(feature.geometry.coordinates);
+    return places.features.find((place) => keyOf(place.geometry.coordinates) === key)?.id ?? null;
+  }
+  return null;
 }
 
 /** The point a tap on the route's layer hit, from its feature's properties; `null` for the line. */

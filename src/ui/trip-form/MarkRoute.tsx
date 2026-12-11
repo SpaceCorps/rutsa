@@ -9,6 +9,7 @@ import { PickedCard } from "../components/PickedCard.tsx";
 import { PlanBar } from "../components/PlanBar.tsx";
 import { SearchBar, SearchPanel } from "../components/SearchPanel.tsx";
 import { RutsaMap, type MapCamera } from "../components/map/RutsaMap.tsx";
+import { hiddenWhile } from "../components/Screen.tsx";
 import { GROUP_RADIUS, MAP_BUTTON } from "../look.ts";
 import { FOUND_ZOOM, GLIDE_MS, type View as MapView } from "../view/map-camera.ts";
 import {
@@ -71,6 +72,9 @@ export function MarkRoute({
   // Where the camera opens: the route as it was when the map was opened, read once.
   const [opening] = useState(() => planView(plan) ?? empty);
   const camera = useRef<MapCamera>(null);
+  // How high the search bar and the bar of the route stand, as last drawn: the attribution stays
+  // under them (issue #8).
+  const [barsHeight, setBarsHeight] = useState(2 * MAP_BUTTON + theme.space[2]);
 
   // The system's Back closes the map, not Manual add under it: added after the stack's own
   // listener, this one is asked first.
@@ -127,7 +131,10 @@ export function MarkRoute({
         opening={opening}
         // Under the search bar and the bar of the route.
         inset={{ top: top + 2 * MAP_BUTTON + theme.space[4], bottom: insets.bottom }}
+        attributionTop={top + barsHeight + theme.space[2]}
         cameraRef={camera}
+        // Under the search, the map and its bars are not read out (issue #8).
+        covered={search.open}
         onCameraChange={search.onCameraChange}
         places={placeFeatures(places)}
         plan={planFeatures(plan)}
@@ -147,6 +154,8 @@ export function MarkRoute({
       <View
         pointerEvents="box-none"
         style={{ position: "absolute", top, ...side, gap: theme.space[2] }}
+        {...hiddenWhile(search.open)}
+        onLayout={(event) => setBarsHeight(event.nativeEvent.layout.height)}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space[2] }}>
           <MapButton icon="back" label={words.back} onPress={onClose} testID="mark-back" />
@@ -161,7 +170,10 @@ export function MarkRoute({
         />
       </View>
 
-      <View style={{ position: "absolute", bottom: insets.bottom + theme.space[3], ...side }}>
+      <View
+        style={{ position: "absolute", bottom: insets.bottom + theme.space[3], ...side }}
+        {...hiddenWhile(search.open)}
+      >
         {picked !== null ? (
           <PickedCard
             title={stopTitle(plan, picked, places, planWords)}

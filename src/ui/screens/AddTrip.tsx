@@ -177,6 +177,8 @@ export function AddTrip({ store, nav }: { store: TripRepository; nav: Nav }) {
   return (
     <View style={{ flex: 1 }}>
       <Screen
+        // Under the map of the route the form is not read out (issue #8).
+        covered={marking}
         floatingHeaderHeight={HEADER_BUTTON}
         title={t("manual.title")}
         // Back at the left (nothing is saved), Save at the right, filled: the action of the screen.

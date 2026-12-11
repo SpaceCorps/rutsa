@@ -49,8 +49,23 @@ export type ScreenProps = {
    * with the insets itself. `title` is not shown then.
    */
   bare?: boolean;
+  /**
+   * A layer lies over the whole screen (the map of a route over a trip's form): TalkBack and
+   * VoiceOver skip the screen and read the layer only, as the eye sees it (issue #8).
+   */
+  covered?: boolean;
+  /** A bare screen's layer over its content (the search over the map), read alone while `covered`. */
+  layer?: ReactNode;
   children: ReactNode;
 };
+
+/** What a screen reader skips while a layer lies over it (issue #8), on Android and on iOS. */
+export function hiddenWhile(covered: boolean) {
+  return {
+    importantForAccessibility: covered ? ("no-hide-descendants" as const) : ("auto" as const),
+    accessibilityElementsHidden: covered,
+  };
+}
 
 /**
  * Whether a screen moves for the keyboard itself. Android resizes the window when the keyboard
@@ -112,6 +127,8 @@ export function Screen({
   footerBare = false,
   floatingHeaderHeight,
   bare = false,
+  covered = false,
+  layer,
   children,
 }: ScreenProps) {
   const t = useTheme();
@@ -121,7 +138,10 @@ export function Screen({
   if (bare) {
     return (
       <View style={{ flex: 1, backgroundColor: t.c.bg }} testID="screen-bare">
-        {children}
+        <View style={{ flex: 1 }} {...hiddenWhile(covered)}>
+          {children}
+        </View>
+        {layer}
       </View>
     );
   }
@@ -241,10 +261,12 @@ export function Screen({
   // iOS does not resize the window for the keyboard (Android does): the whole screen pads itself, so
   // that the field and the footer button stay above the keyboard.
   return screenAvoidsKeyboard(Platform.OS) ? (
-    <KeyboardAvoidingView behavior="padding" style={frame}>
+    <KeyboardAvoidingView behavior="padding" style={frame} {...hiddenWhile(covered)}>
       {content}
     </KeyboardAvoidingView>
   ) : (
-    <View style={frame}>{content}</View>
+    <View style={frame} {...hiddenWhile(covered)}>
+      {content}
+    </View>
   );
 }

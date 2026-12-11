@@ -9,6 +9,7 @@ import {
 import type { ReactElement, Ref } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { t } from "../../../i18n/index.ts";
+import { hiddenWhile } from "../Screen.tsx";
 import {
   MAP_DARK,
   MAP_END,
@@ -21,7 +22,7 @@ import {
 } from "../../look.ts";
 import type { View } from "../../view/map-camera.ts";
 import type { End, PlaceFeatures } from "../../view/map-places.ts";
-import { stopOf, type PlanFeatures, type StopRef } from "../../view/map-plan.ts";
+import { placeUnder, stopOf, type PlanFeatures, type StopRef } from "../../view/map-plan.ts";
 import type { LngLat, RouteEnds, RouteLines } from "../../view/map-route.ts";
 import { MAP_FONTS, mapStyle } from "../../view/map-style.ts";
 
@@ -115,11 +116,14 @@ export function RutsaMap({
   position = null,
   interactive = true,
   inset = { top: 0, bottom: 0 },
+  attributionTop = inset.top,
+  covered = false,
   places,
   annotation = null,
   plan,
   planDim = false,
   cameraRef,
+  onReady,
   onUserMove,
   onCameraChange,
   onLongPress,
@@ -146,6 +150,14 @@ export function RutsaMap({
    */
   interactive?: boolean;
   inset?: MapInset;
+  /**
+   * Where the attribution button stands from the top, under all that lies over the map's top edge
+   * (the banners, the search bar, the bar of a marked route), which may be more than `inset.top`
+   * (issue #8): the data's licence asks for it to be seen.
+   */
+  attributionTop?: number;
+  /** A layer lies over the map (a search): a screen reader skips the map (issue #8). */
+  covered?: boolean;
   /** The saved places, a dot and the name of each (G4). */
   places?: PlaceFeatures;
   /**
@@ -160,6 +172,11 @@ export function RutsaMap({
   /** `true` while a trip records: the marked route fades under the trip's own line. */
   planDim?: boolean;
   cameraRef?: Ref<MapCamera>;
+  /**
+   * The style is loaded and the camera is on the map: a move of the camera asked before is lost
+   * (MapLibre drops it), so a screen moves it only after this (issue #8).
+   */
+  onReady?: () => void;
   /** The driver moved the map with a finger (not a move of the camera by the app). */
   onUserMove?: () => void;
   /** The map came to rest, where its middle is (G5: a search looks near it). */
@@ -185,7 +202,7 @@ export function RutsaMap({
       style={style}
       mapStyle={STYLE}
       attribution
-      attributionPosition={{ top: inset.top + ATTRIBUTION_GAP, right: ATTRIBUTION_GAP }}
+      attributionPosition={{ top: attributionTop + ATTRIBUTION_GAP, right: ATTRIBUTION_GAP }}
       tintColor={MAP_DARK.label}
       logo={false}
       compass={false}
@@ -200,6 +217,7 @@ export function RutsaMap({
       // lie over the map, and over a SurfaceView Android drew part of a view with a shadow under it.
       androidView="texture"
       contentInset={{ top: inset.top, bottom: inset.bottom, left: 0, right: 0 }}
+      onDidFinishLoadingStyle={() => onReady?.()}
       onRegionWillChange={(event) => {
         if (event.nativeEvent.userInteraction) onUserMove?.();
       }}
@@ -216,12 +234,33 @@ export function RutsaMap({
         onPress?.([lon, lat]);
       }}
       accessibilityLabel={t("map.label")}
+      {...hiddenWhile(covered)}
       {...(testID === undefined ? {} : { testID })}
     >
       <Camera
         {...(cameraRef === undefined ? {} : { ref: cameraRef })}
         initialViewState={initialView(opening)}
       />
+      {/*
+        The line of a marked route under the places, and in a source of its own that takes no tap:
+        MapLibre on Android gives a tap to the topmost source it hits only, so a place under the
+        line is tapped, and a tap on the line alone is the map's (issue #8).
+      */}
+      {plan === undefined ? null : (
+        <GeoJSONSource id="plan-route" data={plan}>
+          <Layer
+            id="plan-line"
+            type="line"
+            filter={["==", ["geometry-type"], "LineString"]}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{
+              "line-color": MAP_ROUTE,
+              "line-width": ROUTE_WIDTH,
+              "line-opacity": planDim ? PLAN_DIM : 1,
+            }}
+          />
+        </GeoJSONSource>
+      )}
       {/* The saved places under the route, so a start or an end at a place is seen and tapped. */}
       {places === undefined ? null : (
         <GeoJSONSource
@@ -261,34 +300,25 @@ export function RutsaMap({
           />
         </GeoJSONSource>
       )}
-      {/* The marked route over the places and under the trip's own line, which is the real one. */}
+      {/* The points of the marked route over the places and under the trip's own line. */}
       {plan === undefined ? null : (
         <GeoJSONSource
           id="plan"
           data={plan}
           onPress={(event) => {
-            // A tap on a point hits the line under it too, and the line may come first.
             const stop =
               event.nativeEvent.features
                 .map((feature) => stopOf(feature.properties ?? undefined))
                 .find((hit) => hit !== null) ?? null;
-            // A tap on the line alone is the map's, as a tap where nothing is.
             if (stop === null) return;
             event.stopPropagation();
-            onStopPress?.(stop);
+            // A point set at a saved place covers it: the tap is the place's (a round trip ends at
+            // its start), but for the last point, whose place marked again would add nothing.
+            const place = stop.kind === "to" ? null : placeUnder(plan, places, stop);
+            if (place !== null && onPlacePress !== undefined) onPlacePress(place);
+            else onStopPress?.(stop);
           }}
         >
-          <Layer
-            id="plan-line"
-            type="line"
-            filter={["==", ["geometry-type"], "LineString"]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": MAP_ROUTE,
-              "line-width": ROUTE_WIDTH,
-              "line-opacity": planDim ? PLAN_DIM : 1,
-            }}
-          />
           <Layer
             id="plan-stops"
             type="circle"

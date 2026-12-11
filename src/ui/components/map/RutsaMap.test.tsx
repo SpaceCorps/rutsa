@@ -83,6 +83,17 @@ describe("Rutsa's map", () => {
       top: 48,
       right: 8,
     });
+    // Banners and the bar of a route over the top (issue #8): under them, the middle unmoved.
+    const under = draw({ inset: { top: 40, bottom: 200 }, attributionTop: 150 }).map;
+    expect(under.attributionPosition).toEqual({ top: 158, right: 8 });
+    expect(under.contentInset).toMatchObject({ top: 40 });
+  });
+
+  test("says when the camera is on the map, once its style is loaded (issue #8)", () => {
+    let ready = 0;
+    const { map } = draw({ onReady: () => (ready += 1) });
+    (map.onDidFinishLoadingStyle as () => void)();
+    expect(ready).toBe(1);
   });
 
   test("keeps its middle clear of what lies over its edges", () => {
@@ -317,6 +328,7 @@ describe("a route marked by hand (G4b)", () => {
   test("draws its line red and as wide as a trip's, with its points over it", () => {
     const { sources, layers } = draw({ plan });
     expect(sources.find((s) => s.id === "plan")!.data).toBe(plan);
+    expect(sources.find((s) => s.id === "plan-route")!.data).toBe(plan);
     const line = layers.find((l) => l.id === "plan-line")!;
     expect(line.paint).toMatchObject({
       "line-color": MAP_ROUTE,
@@ -358,6 +370,49 @@ describe("a route marked by hand (G4b)", () => {
     expect(tapped).toEqual([{ kind: "via", index: 0 }, { kind: "to" }]);
     expect(both.stopped.yes).toBe(true);
   });
+
+  // Issue #8: MapLibre on Android gives a tap to the topmost source it hits only.
+  test("the line takes no tap, so a place under it is tapped", () => {
+    const { sources, layers } = draw({ plan, onStopPress: () => undefined });
+    const route = sources.find((s) => s.id === "plan-route")!;
+    expect(route.onPress).toBeUndefined();
+    expect(layers.find((l) => l.id === "plan-line")).toBeDefined();
+    // The points' source draws the points only.
+    const stops = layers.filter((l) => l.id === "plan-stops" || l.id === "plan-line");
+    expect(stops.map((l) => l.id)).toEqual(["plan-line", "plan-stops"]);
+  });
+
+  test("a point set at a saved place is the place's tap, but for the last point", () => {
+    const home = { id: "home", name: "Home", lat: 59.3, lon: 18, createdAt: 0 };
+    const round = planFeatures({ from: [18, 59.3], via: [[18.05, 59.32]], to: [18.1, 59.31] });
+    const places: string[] = [];
+    const stops: unknown[] = [];
+    const { sources } = draw({
+      plan: round,
+      places: placeFeatures([home]),
+      onPlacePress: (id) => places.push(id),
+      onStopPress: (stop) => stops.push(stop),
+    });
+    const onPress = sources.find((s) => s.id === "plan")!.onPress as (e: unknown) => void;
+    const from = pressOn({ kind: "from", index: 0 });
+    onPress(from.event);
+    expect(places).toEqual(["home"]);
+    expect(from.stopped.yes).toBe(true);
+    // A point elsewhere keeps its card.
+    onPress(pressOn({ kind: "via", index: 0 }).event);
+    expect(stops).toEqual([{ kind: "via", index: 0 }]);
+    // The last point at a place keeps its card too: its place again would add nothing.
+    const back = planFeatures({ from: [18.1, 59.31], via: [], to: [18, 59.3] });
+    const again = draw({
+      plan: back,
+      places: placeFeatures([home]),
+      onPlacePress: (id) => places.push(id),
+      onStopPress: (stop) => stops.push(stop),
+    }).sources.find((s) => s.id === "plan")!.onPress as (e: unknown) => void;
+    again(pressOn({ kind: "to", index: 0 }).event);
+    expect(stops).toEqual([{ kind: "via", index: 0 }, { kind: "to" }]);
+    expect(places).toEqual(["home"]);
+  });
 });
 
 describe("the order of what the map draws (G4)", () => {
@@ -370,6 +425,14 @@ describe("the order of what the map draws (G4)", () => {
       ends: { start: [18, 59.3], end: [18.1, 59.4] },
       position: [18, 59.3],
     });
-    expect(sources.map((s) => s.id)).toEqual(["places", "plan", "pauses", "route", "ends", "me"]);
+    expect(sources.map((s) => s.id)).toEqual([
+      "plan-route",
+      "places",
+      "plan",
+      "pauses",
+      "route",
+      "ends",
+      "me",
+    ]);
   });
 });

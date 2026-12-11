@@ -301,6 +301,8 @@ export function TripDetail({
   return (
     <View style={{ flex: 1 }}>
       <Screen
+        // Under the map of the route the form is not read out (issue #8).
+        covered={marking}
         floatingHeaderHeight={HEADER_BUTTON}
         title={name}
         // A header as high as the home screen's, so the current widget stands where it stood there

@@ -1,5 +1,5 @@
 import { Banner, Text, useInsets, useTheme, type BannerTone } from "@obop/ui-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, useWindowDimensions, View } from "react-native";
 import { addressLine } from "../../core/geocode.ts";
 import { PlaceNameInvalid, PlaceNameTaken, type Place } from "../../core/places.ts";
@@ -344,6 +344,9 @@ export function Home({
   };
   // How far the app has placed the camera itself: not yet, on the last place, or on the phone.
   const placed = useRef<"none" | "last" | "position">("none");
+  // The camera is on the map: MapLibre drops a move asked before, so the effects below wait for it
+  // and place the camera then (issue #8).
+  const [mapReady, setMapReady] = useState(false);
   // Where the map opens: what is known at the first draw (`initialViewState` is read once).
   const [opening] = useState(() => openingView(position, lastPlace));
 
@@ -359,11 +362,12 @@ export function Home({
   const lon = position?.[0];
   const lat = position?.[1];
   useEffect(() => {
-    if (following.current !== "follow" || lon === undefined || lat === undefined) return;
+    if (!mapReady || following.current !== "follow" || lon === undefined || lat === undefined)
+      return;
     const first = placed.current !== "position";
     placed.current = "position";
     camera.current?.easeTo(glideTo([lon, lat], first));
-  }, [lon, lat]);
+  }, [lon, lat, mapReady]);
 
   // A marked route with both ends (G4b): the camera fits all of it, past the bar over the top, and
   // stops following the phone until Show my location.
@@ -411,10 +415,11 @@ export function Home({
   const lastLon = lastPlace?.[0];
   const lastLat = lastPlace?.[1];
   useEffect(() => {
-    if (placed.current !== "none" || lastLon === undefined || lastLat === undefined) return;
+    if (!mapReady || placed.current !== "none" || lastLon === undefined || lastLat === undefined)
+      return;
     placed.current = "last";
     camera.current?.jumpTo({ center: [lastLon, lastLat], zoom: LAST_PLACE_ZOOM });
-  }, [lastLon, lastLat]);
+  }, [lastLon, lastLat, mapReady]);
 
   // Show my location: follow the phone, or first the way to allow location, which comes back here
   // (G2b); the map then follows the position as soon as it comes.
@@ -440,11 +445,20 @@ export function Home({
           fix: () => nav.push({ name: "permissions", next: "restart" }),
         });
 
+  // What the map draws, made again only when it changes: a recording's route grows with each
+  // position, and `Home` draws again for more than that (issue #8).
+  const routeShown = useMemo(() => routeLines(route), [route]);
+  const placesShown = useMemo(() => placeFeatures(places), [places]);
+  const planShownOnMap = useMemo(() => planFeatures(plan), [plan]);
+
   // What lies over the map: the banners from its top, the sheet from above the switcher (the
   // bottom inset of the tabs holds the switcher's room, `Routes.tsx`).
   const top = insets.top + theme.space[2];
-  // The middle of the map and its attribution stay under the search bar.
+  // The middle of the map stays under the search bar.
   const underBar = top + MAP_BUTTON + theme.space[2];
+  // The attribution stays under all that lies over the top of the map, banners, the bar of the
+  // route and the card that names a place included, as high as they were last drawn (issue #8).
+  const [barsHeight, setBarsHeight] = useState(MAP_BUTTON);
   const sheetBottom = insets.bottom;
   const overSheet = sheetBottom + SHEET_FOLDED + theme.space[3];
   const openHeight = Math.min(
@@ -453,18 +467,40 @@ export function Home({
   );
 
   return (
-    <Screen bare title={t("tabs.map")}>
+    <Screen
+      bare
+      title={t("tabs.map")}
+      // The search over everything of the map, the keyboard up (G5), read alone (issue #8).
+      covered={search.open}
+      layer={
+        search.open ? (
+          <SearchPanel
+            typed={search.typed}
+            onType={search.type}
+            rows={search.rows}
+            note={search.note}
+            onPick={pickRow}
+            onClose={search.close}
+            top={top}
+            bottom={insets.bottom}
+            side={{ left: insets.left + theme.space[3], right: insets.right + theme.space[3] }}
+          />
+        ) : null
+      }
+    >
       <RutsaMap
         style={{ flex: 1 }}
         opening={opening}
-        route={routeLines(route)}
+        route={routeShown}
         position={position}
         inset={{ top: underBar, bottom: overSheet }}
+        attributionTop={top + barsHeight + theme.space[2]}
         cameraRef={camera}
+        onReady={() => setMapReady(true)}
         onUserMove={() => setFollow(followAfter({ type: "gesture" }))}
         onCameraChange={search.onCameraChange}
-        places={placeFeatures(places)}
-        plan={planFeatures(plan)}
+        places={placesShown}
+        plan={planShownOnMap}
         planDim={Boolean(active)}
         onStopPress={(stop) => pickOnMap({ kind: "stop", stop })}
         annotation={annotation}
@@ -486,6 +522,7 @@ export function Home({
           right: insets.right + theme.space[3],
           gap: theme.space[2],
         }}
+        onLayout={(event) => setBarsHeight(event.nativeEvent.layout.height)}
       >
         {recoveredStaleFile && !restoredRead ? (
           <Banner
@@ -539,7 +576,9 @@ export function Home({
             }}
           >
             <Text tone="muted" testID="signal-detail">
-              {tp("recording.signal.detail", warning.note.dropped, { total: warning.note.stored })}
+              {tp("recording.signal.detail", warning.note.dropped, {
+                total: warning.note.stored,
+              })}
             </Text>
           </View>
         ) : null}
@@ -593,21 +632,6 @@ export function Home({
         openHeight={openHeight}
         folded={picked !== null}
       />
-
-      {/* The search over everything of the map, the keyboard up (G5). */}
-      {search.open ? (
-        <SearchPanel
-          typed={search.typed}
-          onType={search.type}
-          rows={search.rows}
-          note={search.note}
-          onPick={pickRow}
-          onClose={search.close}
-          top={top}
-          bottom={insets.bottom}
-          side={{ left: insets.left + theme.space[3], right: insets.right + theme.space[3] }}
-        />
-      ) : null}
     </Screen>
   );
 }

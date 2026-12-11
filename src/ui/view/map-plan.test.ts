@@ -17,12 +17,14 @@ import {
   planMeters,
   planShown,
   planText,
+  placeUnder,
   removeStop,
   startAway,
   stopOf,
   stopTitle,
   type Plan,
 } from "./map-plan.ts";
+import { placeFeatures } from "./map-places.ts";
 import type { LngLat } from "./map-route.ts";
 
 const A: LngLat = [18.06, 59.33];
@@ -287,5 +289,34 @@ describe("a point set from the search of Manual add (G5b)", () => {
       from: "Office Depot",
       to: "Client AB",
     });
+  });
+});
+
+describe("the place under a point of the route (issue #8)", () => {
+  const home = { id: "home", name: "Home", lat: 59.3, lon: 18, createdAt: 0 };
+  const office = { id: "office", name: "Office", lat: 59.4, lon: 18.2, createdAt: 0 };
+  const places = placeFeatures([home, office]);
+  const plan = planFeatures({
+    from: [18, 59.3],
+    via: [
+      [18.2, 59.4],
+      [18.1, 59.35],
+    ],
+    to: [18, 59.3],
+  });
+
+  test("is the saved place the point was set at", () => {
+    expect(placeUnder(plan, places, { kind: "from" })).toBe("home");
+    expect(placeUnder(plan, places, { kind: "via", index: 0 })).toBe("office");
+    expect(placeUnder(plan, places, { kind: "to" })).toBe("home");
+  });
+
+  test("is none for a point elsewhere, a point not there, or no places drawn", () => {
+    expect(placeUnder(plan, places, { kind: "via", index: 1 })).toBeNull();
+    expect(placeUnder(plan, places, { kind: "via", index: 5 })).toBeNull();
+    expect(placeUnder(plan, undefined, { kind: "from" })).toBeNull();
+    // Beside a place is not at it.
+    const beside = planFeatures({ from: [18.0001, 59.3], via: [], to: null });
+    expect(placeUnder(beside, places, { kind: "from" })).toBeNull();
   });
 });

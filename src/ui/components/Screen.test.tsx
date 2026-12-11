@@ -218,3 +218,32 @@ describe("a bare screen (the map of the home screen)", () => {
     });
   });
 });
+
+// Issue #8: a layer over the whole screen is read alone by TalkBack and VoiceOver.
+describe("a screen under a layer", () => {
+  type Hidden = { importantForAccessibility?: string; accessibilityElementsHidden?: boolean };
+
+  test("is skipped by a screen reader while covered, and read again after", () => {
+    const covered = Screen({ title: "Manual add", covered: true, children: null });
+    expect((covered as ReactElement<Hidden>).props).toMatchObject({
+      importantForAccessibility: "no-hide-descendants",
+      accessibilityElementsHidden: true,
+    });
+    const open = Screen({ title: "Manual add", children: null });
+    expect((open as ReactElement<Hidden>).props).toMatchObject({
+      importantForAccessibility: "auto",
+      accessibilityElementsHidden: false,
+    });
+  });
+
+  test("a bare screen hides its content, not the layer over it", () => {
+    const map = <input data-testid="map" />;
+    const search = <input data-testid="search" />;
+    const tree = Screen({ title: "Map", bare: true, covered: true, layer: search, children: map });
+    const [content, layer] = (tree as ReactElement<{ children: ReactElement<Hidden>[] }>).props
+      .children;
+    expect(content!.props).toMatchObject({ importantForAccessibility: "no-hide-descendants" });
+    expect(elements(content)).toContain(map);
+    expect(layer).toBe(search);
+  });
+});
