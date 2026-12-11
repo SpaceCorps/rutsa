@@ -32,3 +32,18 @@ export async function storeDelivery(
   const stored = await store.appendFixes(active.id, positions.map(toFix), now);
   return { stored, stopUpdates: false };
 }
+
+/**
+ * The stop of the updates that a delivery asked for (`stopUpdates`), run later in the queue of
+ * the actions (`native/queue.ts`): by then a Start may have opened a trip, so the open trip is read
+ * again and the updates are stopped only when there is still none (issue #7). Answers whether they
+ * were stopped.
+ */
+export async function stopWhenNoTrip(
+  store: Pick<TripRepository, "activeTrip">,
+  stop: () => Promise<void>,
+): Promise<boolean> {
+  if ((await store.activeTrip()) !== null) return false;
+  await stop();
+  return true;
+}

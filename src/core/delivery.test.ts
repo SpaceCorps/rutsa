@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { memoryDb } from "../test-support/memory-db.ts";
-import { storeDelivery } from "./delivery.ts";
+import { stopWhenNoTrip, storeDelivery } from "./delivery.ts";
+import { createSerial } from "./serial.ts";
 import type { Position } from "./fix.ts";
 import type { TripRepository } from "./repository.ts";
 import { migrate } from "./schema.ts";
@@ -161,5 +162,37 @@ describe("a phone's clock that disagrees with the positions (issue #6)", () => {
     expect(await driveWith(0, 60, 300_000, 6000)).toBe(58);
     const ended = await store.stopTrip(trip.id, T0 + 11 * MIN);
     expect(ended.distanceM).toBeCloseTo(117 * 100, -1);
+  });
+});
+
+describe("the stop of the updates that a delivery without a trip asks for (issue #7)", () => {
+  test("in the queue after a Start, it finds the trip and leaves the updates running", async () => {
+    const serial = createSerial();
+    const steps: string[] = [];
+    // The delivery found no trip; a Start was queued before its stop.
+    const { stopUpdates } = await storeDelivery(store, positions(1));
+    expect(stopUpdates).toBe(true);
+    const start = serial(async () => {
+      await store.startTrip(T0);
+      steps.push("started");
+    });
+    const stop = serial(() =>
+      stopWhenNoTrip(store, async () => {
+        steps.push("stopped");
+      }),
+    );
+    await start;
+    expect(await stop).toBe(false);
+    expect(steps).toEqual(["started"]);
+  });
+
+  test("with still no trip, it stops them", async () => {
+    let stops = 0;
+    expect(
+      await stopWhenNoTrip(store, async () => {
+        stops += 1;
+      }),
+    ).toBe(true);
+    expect(stops).toBe(1);
   });
 });

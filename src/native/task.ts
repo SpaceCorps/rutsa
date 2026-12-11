@@ -1,8 +1,10 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
-import { storeDelivery } from "../core/delivery.ts";
+import { stopWhenNoTrip, storeDelivery } from "../core/delivery.ts";
 import { emitChange } from "./bus.ts";
 import { LOCATION_TASK } from "./config.ts";
+import { serial } from "./queue.ts";
+import { stopUpdates as stopLocationUpdates } from "./updates.ts";
 import { getStore } from "./store.ts";
 
 /**
@@ -30,7 +32,11 @@ TaskManager.defineTask<LocationTaskData>(LOCATION_TASK, async ({ data, error }) 
   try {
     const { stored, stopUpdates } = await storeDelivery(await getStore(), locations, Date.now());
     if (stopUpdates) {
-      await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
+      // In the queue of the actions, with the open trip read again: a Start queued meanwhile keeps
+      // its updates (issue #7).
+      await serial(async () => stopWhenNoTrip(await getStore(), stopLocationUpdates)).catch(
+        () => undefined,
+      );
     }
     if (stored > 0) emitChange("fixes");
   } catch (e) {
