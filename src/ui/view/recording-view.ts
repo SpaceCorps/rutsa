@@ -1,4 +1,5 @@
 import type { Health, Readiness } from "../../core/liveness.ts";
+import type { Ensured } from "../../core/recording.ts";
 import type { SignalNote } from "../../core/signal.ts";
 import type { Trip } from "../../core/types.ts";
 
@@ -67,6 +68,21 @@ export function warningOf(input: {
   if (input.health.kind === "quiet") return { kind: "quiet", minutes: input.health.minutes };
   if (input.signal !== null) return { kind: "signal", note: input.signal };
   return null;
+}
+
+/**
+ * What the last check of C5 (`ensureRecording` when the app comes to the front) leaves to say: the
+ * reason the phone cannot record, or that the check itself failed (the system refused to start the
+ * updates), which is said as a failed restart, so the driver can try again. A check no later than
+ * `handledAt` was answered since (a restart or a resume that worked) and says nothing.
+ */
+export function checkOutcome(
+  check: { kind: "done"; ensured: Ensured; at: number } | { kind: "failed"; at: number } | null,
+  handledAt: number,
+): { blocked: Exclude<Readiness, "ready"> | null; failed: boolean } {
+  if (check === null || check.at <= handledAt) return { blocked: null, failed: false };
+  if (check.kind === "failed") return { blocked: null, failed: true };
+  return { blocked: check.ensured.kind === "blocked" ? check.ensured.reason : null, failed: false };
 }
 
 /**

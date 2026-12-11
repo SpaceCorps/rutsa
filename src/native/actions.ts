@@ -3,11 +3,11 @@ import type { TripDetails } from "../core/details.ts";
 import { fillFromPlaces, type Place } from "../core/places.ts";
 import { createRecording, type Ensured, type Recording } from "../core/recording.ts";
 import type { ManualTrip, TripRepository } from "../core/repository.ts";
-import { createSerial } from "../core/serial.ts";
 import type { Trip } from "../core/types.ts";
 import { emitChange } from "./bus.ts";
 import { locationReadiness } from "./permissions.ts";
 import { recordingLive, startRecording, stopRecording } from "./recorder.ts";
+import { serial } from "./queue.ts";
 import { getPlaces, getStore } from "./store.ts";
 
 export { CannotRecord } from "../core/recording.ts";
@@ -20,9 +20,9 @@ export { CannotRecord } from "../core/recording.ts";
  *
  * After `mileage-app` (`src/native/actions.ts`), without what talks to its server.
  */
-// The actions run one after another (`core/serial.ts`): the check of a recording and a Start that
-// goes on by itself both run when the app comes back to the front.
-const serial = createSerial();
+// The actions run one after another (`queue.ts`): the check of a recording and a Start that goes
+// on by itself both run when the app comes back to the front, and the task's stop of the updates
+// with no trip open runs in the same queue.
 
 function run<T>(action: (recording: Recording) => Promise<T>): Promise<T> {
   return serial(async () => {

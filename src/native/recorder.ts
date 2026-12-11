@@ -1,6 +1,7 @@
 import * as Location from "expo-location";
 import { t } from "../i18n/index.ts";
 import { LOCATION_TASK } from "./config.ts";
+import { stopUpdates, updatesRegistered } from "./updates.ts";
 
 /**
  * Starts the location updates that deliver positions to the task (`task.ts`). On Android that is a
@@ -39,9 +40,7 @@ export async function startRecording(): Promise<void> {
 
 /** Stops the updates; nothing happens when they are not running (after Pause, or a restart). */
 export async function stopRecording(): Promise<void> {
-  if (await isRecording()) {
-    await Location.stopLocationUpdatesAsync(LOCATION_TASK);
-  }
+  await stopUpdates();
   startedHere = false;
 }
 
@@ -54,11 +53,5 @@ export async function recordingLive(): Promise<boolean> {
   return startedHere && (await isRecording());
 }
 
-/**
- * Whether the updates are registered with the system. `false` while a trip records means they
- * were stopped. `true` does not mean that positions arrive: after a restart of the app the task
- * stays registered without its service; `recordingHealth` (`core/liveness.ts`) is the proof.
- */
-export function isRecording(): Promise<boolean> {
-  return Location.hasStartedLocationUpdatesAsync(LOCATION_TASK);
-}
+/** Whether the updates are registered with the system (`updatesRegistered` of `updates.ts`). */
+export const isRecording = updatesRegistered;

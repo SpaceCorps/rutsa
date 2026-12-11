@@ -249,6 +249,29 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 10,
+    description: "the phone's clock against the clock of the positions",
+    up: async (tx) => {
+      // The offset of the phone's clock (`core/clock.ts`, issue #6): one row, the phone's. The run
+      // is the deliveries in a row that disagree with the offset, which change it when enough of
+      // them agree with each other.
+      await tx.exec(`
+        CREATE TABLE clock (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          offset_ms INTEGER NOT NULL,
+          run_lag_ms INTEGER,
+          run_last_t INTEGER,
+          run_count INTEGER NOT NULL DEFAULT 0 CHECK (run_count >= 0)
+        ) STRICT
+      `);
+      // The offset a segment is held to: the phone's when it started, raised when the phone's
+      // goes up during it, never lowered (a clock put right during a drive must not drop the
+      // positions taken before). A position older than the start of its segment less this offset
+      // is dropped, when stored and when counted. The segments recorded before count as before.
+      await tx.exec("ALTER TABLE segment ADD COLUMN clock_offset_ms INTEGER NOT NULL DEFAULT 0");
+    },
+  },
 ];
 
 /** The version of the tables this build works with. */

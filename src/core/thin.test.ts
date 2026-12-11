@@ -101,6 +101,15 @@ describe("the fixes of one delivery that are stored", () => {
     expect(acceptFixes(null, T0, [bad, good])).toEqual([good]);
   });
 
+  test("a fix later than the latest time it may have is dropped and does not become the anchor", () => {
+    const future = fixAt(T0 + 86_400_000, 0);
+    const next = fixAt(T0 + 5000, 100);
+    expect(acceptFixes(null, T0, [future, next], RECORDING_THINNING, T0 + 600_000)).toEqual([next]);
+    // Exactly at the limit is still taken.
+    const at = fixAt(T0 + 600_000, 0);
+    expect(acceptFixes(null, T0, [at], RECORDING_THINNING, T0 + 600_000)).toEqual([at]);
+  });
+
   test("nothing delivered, nothing stored", () => {
     expect(acceptFixes(null, T0, [])).toEqual([]);
   });

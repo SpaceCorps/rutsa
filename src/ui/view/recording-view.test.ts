@@ -3,10 +3,36 @@ import {
   buttonsFor,
   elapsedMs,
   formatElapsed,
+  checkOutcome,
   settleRegistered,
   STUCK_AFTER_MS,
   warningOf,
 } from "./recording-view.ts";
+import type { Trip } from "../../core/types.ts";
+
+describe("what the check on coming back leaves to say", () => {
+  const trip = { id: "t1", state: "recording" } as Trip;
+
+  test("a phone that cannot record gives its reason", () => {
+    const check = {
+      kind: "done" as const,
+      ensured: { kind: "blocked" as const, trip, reason: "services_off" as const },
+      at: 10,
+    };
+    expect(checkOutcome(check, 0)).toEqual({ blocked: "services_off", failed: false });
+  });
+
+  test("a check that failed is said as a failed restart, not dropped", () => {
+    expect(checkOutcome({ kind: "failed", at: 10 }, 0)).toEqual({ blocked: null, failed: true });
+  });
+
+  test("a check answered since, or none, says nothing", () => {
+    expect(checkOutcome({ kind: "failed", at: 10 }, 10)).toEqual({ blocked: null, failed: false });
+    expect(checkOutcome(null, 0)).toEqual({ blocked: null, failed: false });
+    const running = { kind: "done" as const, ensured: { kind: "running" as const, trip }, at: 10 };
+    expect(checkOutcome(running, 0)).toEqual({ blocked: null, failed: false });
+  });
+});
 
 describe("the buttons of the home screen", () => {
   test("Start without a trip, and after one ended", () => {

@@ -2,6 +2,7 @@ import * as Crypto from "expo-crypto";
 import * as SQLite from "expo-sqlite";
 import { identity } from "../../config/identity.ts";
 import {
+  createDatabaseGate,
   eraseDatabaseAndKey,
   openDatabase as openWith,
   type FileHandle,
@@ -10,6 +11,7 @@ import {
 } from "../core/open-db.ts";
 import type { SqlValue } from "../core/sql.ts";
 import { keychain } from "./keychain.ts";
+import { stopUpdates } from "./updates.ts";
 
 const hex = (bytes: Uint8Array): string =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -40,29 +42,33 @@ const ports: OpenPorts = {
   deleteFile: () => SQLite.deleteDatabaseAsync(databaseFile),
 };
 
-let opened: Promise<Opened> | null = null;
+// The location updates are stopped before an erase, so no delivery opens the file meanwhile
+// (`createDatabaseGate`, issue #7).
+const gate = createDatabaseGate({
+  open: () => openWith(ports, databaseKey),
+  erase: () =>
+    eraseDatabaseAndKey(
+      { deleteFile: () => SQLite.deleteDatabaseAsync(databaseFile), secrets: keychain },
+      databaseKey,
+    ),
+  stopUpdates,
+});
 
 /**
  * The one connection of this process, opened on first use and opened again after a failed try. The
- * location task and the screens share it.
+ * location task and the screens share it; while the trips are erased it waits.
  */
 export function openDatabase(): Promise<Opened> {
-  opened ??= openWith(ports, databaseKey).catch((error: unknown) => {
-    opened = null;
-    throw error;
-  });
-  return opened;
+  return gate.open();
 }
 
 /**
  * Erases the database file and its key after an open failed (the screen of the failure): the next
  * `openDatabase` makes a new key and an empty file. The trips on this phone are gone for good.
  *
- * After `eraseDatabase` of `mileage-app` (`src/native/database.ts`).
+ * After `eraseDatabase` of `mileage-app` (`src/native/database.ts`), with the updates stopped
+ * first and the opens held until it is done.
  */
-export async function eraseDatabase(): Promise<void> {
-  await eraseDatabaseAndKey(
-    { deleteFile: () => SQLite.deleteDatabaseAsync(databaseFile), secrets: keychain },
-    databaseKey,
-  );
+export function eraseDatabase(): Promise<void> {
+  return gate.erase();
 }

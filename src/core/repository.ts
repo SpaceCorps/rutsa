@@ -29,9 +29,10 @@ export interface TripRepository {
    * Stores the fixes of one delivery of the location service, in the trip's current segment, after
    * `acceptFixes` (`thin.ts`) has chosen them. Answers how many were stored. A trip that is paused,
    * ended or gone takes none and answers 0: a delivery that arrives after Pause or Stop is not an
-   * error.
+   * error. `now` is the phone's time at the delivery, which measures the offset of its clock
+   * (`clock.ts`, issue #6); without it the fixes are taken as just taken.
    */
-  appendFixes(tripId: string, fixes: readonly NewFix[]): Promise<number>;
+  appendFixes(tripId: string, fixes: readonly NewFix[], now?: number): Promise<number>;
 
   /** `recording` to `paused`. Throws `TripStateError` from any other state. */
   pauseTrip(tripId: string, at: number): Promise<Trip>;
