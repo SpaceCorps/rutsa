@@ -40,8 +40,10 @@ class FakeLocation implements LocationUpdates {
   stops = 0;
   failStart = false;
   failStop = false;
+  asked = 0;
 
   async readiness() {
+    this.asked += 1;
     return this.ready;
   }
   async start() {
@@ -390,6 +392,23 @@ describe("the check when the app opens or comes back to the front", () => {
     location.ready = "ready";
     expect((await recording.ensure()).kind).toBe("restarted");
     expect(location.running).toBe(true);
+  });
+
+  test("location switched off while the updates still run is said at once, and they are left running", async () => {
+    const trip = await recording.start();
+    await storeDelivery(store, drive(3, 0));
+    clock += MIN;
+    location.ready = "services_off";
+    const asked = location.asked;
+    expect(await recording.ensure()).toEqual({ kind: "blocked", trip, reason: "services_off" });
+    expect(location.asked).toBe(asked + 1);
+    expect(location.running).toBe(true);
+    expect(location.stops).toBe(0);
+
+    // Switched on again: the updates that ran go on, nothing is started twice.
+    location.ready = "ready";
+    expect(await recording.ensure()).toEqual({ kind: "running", trip });
+    expect(location.starts).toBe(1);
   });
 
   test("when the system refuses, its error is thrown and the trip is neither ended nor paused", async () => {

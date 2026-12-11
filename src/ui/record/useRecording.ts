@@ -22,6 +22,7 @@ import { announce } from "../system/announce.ts";
 import { lastEndedTrip } from "../view/home.ts";
 import {
   buttonsFor,
+  checkOutcome,
   warningOf,
   type MainButton,
   type SideButton,
@@ -127,10 +128,7 @@ export function useRecording({
     setRestartBlocked(null);
   }, [active?.id]);
 
-  const checkBlocked =
-    check?.kind === "done" && check.ensured.kind === "blocked" && check.at > checkHandledAt
-      ? check.ensured.reason
-      : null;
+  const checked = checkOutcome(check, checkHandledAt);
   const health = active
     ? recordingHealth({
         segmentStartedAt: active.segmentStartedAt,
@@ -141,8 +139,8 @@ export function useRecording({
   const warning = warningOf({
     state: active?.state ?? null,
     actionFailed,
-    restartFailed,
-    blocked: restartBlocked ?? checkBlocked,
+    restartFailed: restartFailed || checked.failed,
+    blocked: restartBlocked ?? checked.blocked,
     registered,
     health,
     signal: progress?.signal ?? null,
