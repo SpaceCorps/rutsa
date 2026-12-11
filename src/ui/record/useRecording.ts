@@ -204,11 +204,8 @@ export function useRecording({
               await restartTrip(trip.id);
               setCheckHandledAt(Date.now());
             },
-            () =>
-              nav.push({
-                name: "permissions",
-                next: trip.state === "paused" ? "resume" : "restart",
-              }),
+            // The Restart that was confirmed is done there, once the phone can record (issue #5).
+            () => nav.push({ name: "permissions", next: "restart_trip" }),
           ),
       },
     ]);
