@@ -226,7 +226,7 @@ export const en = {
   "notice.body.trips":
     "Rutsa keeps your trips, their routes and your places encrypted and does not send them anywhere. It has no account and no server of its own.",
   "notice.body.tiles":
-    "The map loads its tiles from OpenFreeMap. Their server sees your IP address and the areas the map shows. While the map follows a recording, or shows the route of a trip, those areas lie along the trip, so the server can tell roughly where it went.",
+    "The map loads its tiles from OpenFreeMap. Their server sees your IP address and the areas the map shows. While the map follows a recording, or shows the route of a trip on its screen or in its PDF, those areas lie along the trip, so the server can tell roughly where it went.",
   "notice.body.search":
     "A search on the map sends what you type, the middle of the map to about 1 km and the language to Photon, the search service of komoot. A pin you drop with a long press sends its point there, for its address.",
   "notice.body.rest": "Nothing else leaves the phone.",

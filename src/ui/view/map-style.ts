@@ -12,7 +12,7 @@ import type {
  * is written here.
  *
  * The tiles are OpenStreetMap data in the OpenMapTiles schema, served by OpenFreeMap without a key.
- * Where they come from is in the two constants below and nowhere else, so moving to another server
+ * Where they come from is in the constants below and nowhere else, so moving to another server
  * (our own, before the release) is a change of these lines. MapLibre shows the attribution the
  * server's TileJSON gives (OpenFreeMap, © OpenMapTiles, data from OpenStreetMap), which the data's
  * licence requires.
@@ -23,6 +23,12 @@ import type {
 
 /** The TileJSON of the vector tiles: their address, zoom levels and attribution. */
 export const MAP_TILES = "https://tiles.openfreemap.org/planet";
+
+/**
+ * The attribution of the tiles, as their TileJSON gives it, for a picture of the map without
+ * MapLibre's button (the PDF of a trip): the data's licence asks for it wherever the map is seen.
+ */
+export const MAP_CREDIT = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";
 
 /** The glyphs of the labels (Noto Sans), as the TileJSON's server keeps them. */
 export const MAP_GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";

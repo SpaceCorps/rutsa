@@ -6,12 +6,14 @@ import { phoneTimeZone } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t } from "../../i18n/index.ts";
 import { dropPdf, makePdf, sharePdf } from "../../native/document.ts";
+import { drawMapPicture } from "../components/map/map-picture.ts";
 import { Screen } from "../components/Screen.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { useTrips } from "../hooks/trips.ts";
-import { DOCUMENT } from "../look.ts";
+import { DOCUMENT, DOCUMENT_MAP, DOCUMENT_ROUTE } from "../look.ts";
+import { PICTURE, pictureCamera, pictureStyle } from "../view/map-picture.ts";
 import { planLine, planOf } from "../view/map-plan.ts";
-import { routeLines } from "../view/map-route.ts";
+import { pauseLinks, routeLines } from "../view/map-route.ts";
 import type { Nav } from "../view/router.ts";
 import { PAGE_POINTS, tripDocument } from "../view/trip-document.ts";
 
@@ -23,7 +25,8 @@ type Made =
 /**
  * The PDF of a trip (Export in the menu of its screen), over the whole screen as a document opened
  * on the phone: the round Close at the top left and the round Share at the top right, and under
- * them the page. While the PDF is made (a second or two) a spinner says so; then the page shows,
+ * them the page. While the PDF is made (the map of the route drawn, then the page printed: a few
+ * seconds; offline the map is given up after `PICTURE_WAIT_MS`) a spinner says so; then the page shows,
  * drawn from the same HTML the PDF was printed from (`view/trip-document.ts`), and Share opens the
  * system's share sheet with the PDF: a chat, mail, print, Files. A PDF that could not be made says
  * so, with Try again.
@@ -56,12 +59,27 @@ export function TripExport({ store, nav, id }: { store: TripRepository; nav: Nav
       recorded ? store.progress(trip.id) : Promise.resolve(null),
     ])
       .then(async ([points, marks, count]) => {
+        const route = recorded
+          ? {
+              lines: routeLines(points).features.map((line) => line.geometry.coordinates),
+              pauses: pauseLinks(points).features.map((line) => line.geometry.coordinates),
+            }
+          : { lines: [planLine(planOf(marks))], pauses: [] };
+        const camera = pictureCamera(route.lines);
+        const map =
+          camera === null
+            ? null
+            : await drawMapPicture(
+                pictureStyle(DOCUMENT_MAP, route, DOCUMENT_ROUTE),
+                camera,
+                PICTURE,
+              );
+        if (!alive) return;
         const doc = tripDocument(
           {
             trip,
-            lines: recorded
-              ? routeLines(points).features.map((line) => line.geometry.coordinates)
-              : [planLine(planOf(marks))],
+            lines: route.lines,
+            map,
             closedMs: count?.closedMs ?? null,
             positions: count?.points ?? null,
             made: Date.now(),

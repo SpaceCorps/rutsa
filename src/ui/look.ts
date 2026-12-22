@@ -1,4 +1,5 @@
 import { PixelRatio } from "react-native";
+import type { PictureColours } from "./view/map-picture.ts";
 import type { MapPalette } from "./view/map-style.ts";
 import type { DocumentPalette } from "./view/trip-document.ts";
 
@@ -135,6 +136,19 @@ export const DOCUMENT: DocumentPalette = {
   end: RECORD_RED,
   backdrop: "#2c2c2e",
   shadow: "rgba(0, 0, 0, 0.45)",
+};
+
+/**
+ * The map in a trip's PDF (`view/map-picture.ts`): the light map, which reads on paper, and the
+ * route over it in the colours of the page.
+ */
+export const DOCUMENT_MAP: MapPalette = MAP_LIGHT;
+export const DOCUMENT_ROUTE: PictureColours = {
+  route: DOCUMENT.route,
+  start: DOCUMENT.start,
+  end: DOCUMENT.end,
+  ring: MAP_ME_RING,
+  pause: MAP_PAUSE,
 };
 
 // The sizes, in dp.

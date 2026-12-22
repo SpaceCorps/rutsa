@@ -56,6 +56,7 @@ function input(
 ): TripDocumentInput {
   return {
     lines: [LINE],
+    map: null,
     closedMs: 30 * 60_000,
     positions: 120,
     made: at("2026-12-22T15:05:00Z"),
@@ -121,6 +122,32 @@ describe("the page of a trip", () => {
     const { html } = tripDocument(input(), PALETTE);
     expect(html).not.toMatch(/<script|<link|src=|@import|url\(http/);
     expect(html.match(/https?:\/\/[^"]+/g)).toEqual(["http://www.w3.org/2000/svg"]);
+  });
+
+  test("the map the phone drew stands for the route, with its attribution under it", () => {
+    const { html } = tripDocument(input({ map: "data:image/png;base64,iVBO\r\nRw0K" }), PALETTE);
+    expect(html).toContain('<img src="data:image/png;base64,iVBORw0K" width="600" height="280"');
+    expect(html).toContain(
+      '<p class="credit">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</p>',
+    );
+    expect(html).not.toContain("<svg");
+    // Still nothing to load: the one source is the picture inside the page.
+    expect(html.match(/src="[^"]*"/g)).toEqual(['src="data:image/png;base64,iVBORw0K"']);
+    expect(html).not.toMatch(/https?:/);
+  });
+
+  test("anything but a PNG inside the page is not taken: the route is drawn instead", () => {
+    for (const map of [
+      "https://tiles.example/a.png",
+      'data:image/png;base64,AAAA" onerror="x',
+      "data:image/svg+xml;base64,AAAA",
+      "data:image/png;base64,",
+    ]) {
+      const { html } = tripDocument(input({ map }), PALETTE);
+      expect(html, map).not.toContain("<img");
+      expect(html, map).not.toContain('class="credit"');
+      expect(html, map).toContain("<svg");
+    }
   });
 
   test("takes every colour from the palette", () => {

@@ -2,7 +2,9 @@ import { dayKey, formatClock, formatDay, formatKm } from "../../core/present.ts"
 import type { Trip } from "../../core/types.ts";
 import { t, tp } from "../../i18n/index.ts";
 import { tripDurationMs } from "./home.ts";
+import { PICTURE, pictureSrc } from "./map-picture.ts";
 import type { LngLat } from "./map-route.ts";
+import { MAP_CREDIT } from "./map-style.ts";
 import { tripName } from "./trip-label.ts";
 import { tripTimes } from "./trip-view.ts";
 
@@ -10,12 +12,13 @@ import { tripTimes } from "./trip-view.ts";
  * The PDF of one trip (Export on its screen): one A4 page in HTML, which the phone prints into a
  * PDF (`native/document.ts`) and the screen of the export shows as its preview, so the two are the
  * same. On top Rutsa and what the page is, then the trip's name, its day and times, its km and
- * its time in three figures, its route drawn as a line (no map tiles: nothing is loaded, and the
- * page is the same offline), From, To and the rest in rows, its note, and at the foot when the
- * page was made and what its km are measured from. Pure, so it is tested.
+ * its time in two figures, its route on the map (a picture the phone drew, `view/map-picture.ts`,
+ * with the map's attribution under it; without one, offline, its line on squared paper), From, To
+ * and the rest in rows, its note, and at the foot when the page was made and what its km are
+ * measured from. Pure, so it is tested.
  *
- * The page holds no script and loads nothing: the preview shows it with scripts off, and every
- * text the driver typed (the name, From, To, the note) is escaped.
+ * The page holds no script and loads nothing: the map is a PNG inside it, the preview shows it with
+ * scripts off, and every text the driver typed (the name, From, To, the note) is escaped.
  */
 
 /** The colours of the page, from `ui/look.ts` (no colour is written anywhere else). */
@@ -44,6 +47,11 @@ export interface TripDocumentInput {
    * hand was marked with (`planLine`). Empty when there is none.
    */
   lines: readonly (readonly LngLat[])[];
+  /**
+   * The route on the map, as the phone drew it (`data:image/png;base64,…`); `null` when it could
+   * not (offline), and the page draws `lines` on squared paper.
+   */
+  map: string | null;
   /** The time of a recorded trip without its pauses (`closedMs` of its count), `null` when not read. */
   closedMs: number | null;
   /** How many positions a recorded trip has, `null` for one added by hand or when not read. */
@@ -98,8 +106,11 @@ export function documentDuration(ms: number): string {
   return t("duration.hoursMinutes", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
 }
 
-/** The size of the drawing of the route, in its own units (the box keeps this shape). */
-const BOX = { width: 600, height: 280, margin: 28 } as const;
+/**
+ * The size of the drawing of the route, in its own units: the shape of the map's picture, so the
+ * box is the same with a map or without.
+ */
+const BOX = { width: PICTURE.width, height: PICTURE.height, margin: 28 } as const;
 
 /**
  * The route as an SVG: the lines fitted into the box, east to the right and north up, a degree of
@@ -167,7 +178,11 @@ export function tripDocument(input: TripDocumentInput, palette: DocumentPalette)
   const km = formatKm(trip.distanceM ?? 0, locale);
   const durationMs = tripDurationMs(trip, input.closedMs);
   const recorded = trip.source === "recorded";
-  const route = routeSvg(input.lines, palette);
+  const map = pictureSrc(input.map);
+  const route =
+    map === null
+      ? routeSvg(input.lines, palette)
+      : `<img src="${map}" width="${PICTURE.width}" height="${PICTURE.height}" alt="">`;
   const given = (value: string | null) =>
     value === null || value.trim() === ""
       ? `<td class="none">${escapeHtml(t("trip.none"))}</td>`
@@ -235,7 +250,9 @@ h1 { font-size: 24pt; line-height: 1.15; margin: 8mm 0 1.5mm; word-wrap: break-w
 .value { font-size: 20pt; font-weight: 700; margin-top: 1mm; }
 .figure.accent .value { color: ${palette.accent}; }
 .route { border-radius: 4mm; overflow: hidden; margin-bottom: 7mm; border: 1px solid ${palette.line}; }
-.route svg { display: block; width: 100%; height: auto; }
+.route svg, .route img { display: block; width: 100%; height: auto; }
+.route.map { margin-bottom: 1.5mm; }
+.credit { color: ${palette.muted}; font-size: 7.5pt; text-align: right; margin: 0 0 6mm; }
 table { width: 100%; border-collapse: collapse; font-size: 11.5pt; }
 th, td { text-align: left; vertical-align: top; padding: 3mm 0; border-bottom: 1px solid ${palette.line}; }
 th { width: 38mm; color: ${palette.muted}; font-weight: 500; }
@@ -254,7 +271,7 @@ h2 { font-size: 10pt; color: ${palette.muted}; text-transform: uppercase; letter
 ${figure(t("doc.distance"), km, true)}
 ${figure(t("doc.duration"), durationMs === null ? "–" : documentDuration(durationMs))}
 </div>
-${route === null ? "" : `<div class="route">${route}</div>`}
+${route === null ? "" : map === null ? `<div class="route">${route}</div>` : `<div class="route map">${route}</div><p class="credit">${escapeHtml(MAP_CREDIT)}</p>`}
 <table>${rows.join("")}</table>
 ${note === "" ? "" : `<h2>${escapeHtml(t("details.note"))}</h2><p class="note">${escapeHtml(note)}</p>`}
 <div class="foot">${escapeHtml(made)}<br>${escapeHtml(measured)}</div>
