@@ -5,7 +5,7 @@ import type { NewFix } from "./types.ts";
  * written out here so that `core/` imports nothing from Expo and the conversion runs in `vp test`.
  */
 export interface Position {
-  /** Milliseconds since the Unix epoch. */
+  /** Milliseconds since the Unix epoch; on iOS with a fraction of a millisecond. */
   timestamp: number;
   coords: {
     latitude: number;
@@ -20,7 +20,9 @@ export interface Position {
 /**
  * A position as the store takes it. The accuracy is passed on as it is: a negative one is how
  * CoreLocation says that the position is not valid, and `plausible` refuses it. A speed that is
- * negative or not a number is not a speed, so it becomes `null`.
+ * negative or not a number is not a speed, so it becomes `null`. The time is rounded to whole
+ * milliseconds: CoreLocation gives a fraction, expo-sqlite on iOS binds it as a double, and
+ * `point.t` is an INTEGER of a STRICT table, which refuses it (issue #3).
  *
  * From `mileage-app` (`src/core/fix.ts`).
  */
@@ -28,7 +30,7 @@ export function toFix(position: Position): NewFix {
   const { coords } = position;
   const speed = coords.speed;
   return {
-    t: position.timestamp,
+    t: Math.round(position.timestamp),
     lat: coords.latitude,
     lon: coords.longitude,
     accuracyM: coords.accuracy,

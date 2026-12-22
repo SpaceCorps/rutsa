@@ -59,6 +59,15 @@ describe("a delivery of the location service", () => {
     expect(await storeDelivery(store, [])).toEqual({ stored: 0, stopUpdates: false });
   });
 
+  test("times with a fraction of a millisecond, as CoreLocation gives them, are stored", async () => {
+    const trip = await store.startTrip(T0);
+    const delivery = positions(10).map((p) => ({ ...p, timestamp: p.timestamp + 0.4567 }));
+    expect(await storeDelivery(store, delivery)).toEqual({ stored: 10, stopUpdates: false });
+    const points = await store.points(trip.id);
+    expect(points.map((p) => p.t)).toEqual(positions(10).map((p) => p.timestamp));
+    expect((await store.stopTrip(trip.id, T0 + 60_000)).distanceM).toBeCloseTo(900, 0);
+  });
+
   test("positions that are not valid are dropped and only the others are counted", async () => {
     const trip = await store.startTrip(T0);
     const delivery = positions(3).map((p, i): Position =>
