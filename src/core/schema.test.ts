@@ -23,7 +23,15 @@ describe("migrate", () => {
     expect(await schemaVersion(db)).toBe(0);
     expect(await migrate(db)).toEqual({ from: 0, to: SCHEMA_VERSION });
     expect(await schemaVersion(db)).toBe(SCHEMA_VERSION);
-    expect(await tables(db)).toEqual(["meta", "place", "point", "segment", "trip", "trip_mark"]);
+    expect(await tables(db)).toEqual([
+      "clock",
+      "meta",
+      "place",
+      "point",
+      "segment",
+      "trip",
+      "trip_mark",
+    ]);
   });
 
   test("a file that is up to date is left as it is, with its trips", async () => {
@@ -166,6 +174,20 @@ describe("migrate", () => {
     await db.run("INSERT INTO segment (trip_id, segment, started_at) VALUES ('r', 1, 20000)");
     await migrate(db);
     expect(await db.one("SELECT ended_at FROM segment")).toEqual({ ended_at: null });
+  });
+
+  test("a file of version 9 keeps its segments, held to a clock that is right, and has no offset yet", async () => {
+    const db = memoryDb();
+    await migrate(db, MIGRATIONS.slice(0, 9));
+    await db.run(
+      "INSERT INTO trip (id, state, source, started_at, segment) VALUES ('r', 'recording', 'recorded', 20000, 1)",
+    );
+    await db.run("INSERT INTO segment (trip_id, segment, started_at) VALUES ('r', 1, 20000)");
+    expect(await migrate(db)).toEqual({ from: 9, to: SCHEMA_VERSION });
+    expect(await db.all("SELECT trip_id, started_at, clock_offset_ms FROM segment")).toEqual([
+      { trip_id: "r", started_at: 20000, clock_offset_ms: 0 },
+    ]);
+    expect(await db.all("SELECT * FROM clock")).toEqual([]);
   });
 
   test("a file of version 4 keeps its trips, which have no name yet", async () => {

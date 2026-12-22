@@ -18,8 +18,9 @@ export interface RecordedAnalysis {
 /**
  * `analyseTrack` of `@obop/trip-core` over each segment on its own, summed, so a pause adds no
  * straight line from where the trip paused to where it went on. Each segment is analysed from its
- * own start (`starts`, by segment number; the start of the trip where a segment has none), the
- * same rule `acceptFixes` applied when its positions were stored. Stop takes its distance from
+ * own start (`starts`, by segment number, in the clock of the positions: `startsOf`; the start of
+ * the trip where a segment has none), the same rule `acceptFixes` applied when its positions were
+ * stored. Stop takes its distance from
  * here, and the count while a trip records too, so the two are the same.
  */
 export function analyseRecorded(
@@ -49,6 +50,16 @@ export interface SegmentTimes {
   segment: number;
   startedAt: number;
   endedAt: number | null;
+  /** The offset of the phone's clock the segment is held to (`clock.ts`, migration 10). */
+  clockOffsetMs: number;
+}
+
+/**
+ * The starts of the segments in the clock of the positions: the phone's time of each start less
+ * the offset of the phone's clock that segment is held to (issue #6).
+ */
+export function startsOf(segments: readonly SegmentTimes[]): Map<number, number> {
+  return new Map(segments.map((s) => [s.segment, s.startedAt - s.clockOffsetMs]));
 }
 
 /** The count of a trip while it records, for the home screen. */
@@ -70,7 +81,10 @@ export interface TripProgress {
    * (the same rule as Stop); the screen of a trip (D6) says it next to `points`.
    */
   dropped: number;
-  /** When the newest position of the current segment was taken; `null` when it has none. */
+  /**
+   * When the newest position of the current segment was taken, in the phone's clock (the offset
+   * of `clock.ts` added), so its age is the phone's time less this; `null` when it has none.
+   */
   lastFixAt: number | null;
   /** Why the distance may stay at 0 km (`signal.ts`); `null` when there is nothing to say. */
   signal: SignalNote | null;
@@ -79,7 +93,7 @@ export interface TripProgress {
 /**
  * The count of an open trip from its stored positions and the starts of its segments. The span the
  * note needs is the newest stored time minus the oldest; the newest position is the one stored
- * last (the highest `seq`).
+ * last (the highest `seq`). `clockOffsetMs` is the offset of the phone's clock now (`clock.ts`).
  *
  * After `progressFrom` of `mileage-app` (`src/core/progress.ts`), over the segments.
  */
@@ -87,9 +101,10 @@ export function progressOf(
   trip: Pick<Trip, "startedAt" | "segment" | "state">,
   points: readonly StoredPoint[],
   segments: readonly SegmentTimes[],
+  clockOffsetMs = 0,
 ): TripProgress {
-  const starts = new Map(segments.map((s) => [s.segment, s.startedAt]));
-  const analysis = analyseRecorded(points, starts, trip.startedAt);
+  const analysis = analyseRecorded(points, startsOf(segments), trip.startedAt);
+  const lastFixAt = lastFixOfSegment(points, trip.segment);
   let closedMs = 0;
   for (const s of segments) {
     if (s.endedAt !== null) closedMs += Math.max(0, s.endedAt - s.startedAt);
@@ -108,7 +123,7 @@ export function progressOf(
     distanceM: analysis.distanceM,
     points: points.length,
     dropped: analysis.skippedAccuracy + analysis.skippedSpeed,
-    lastFixAt: lastFixOfSegment(points, trip.segment),
+    lastFixAt: lastFixAt === null ? null : lastFixAt + clockOffsetMs,
     signal: signalNote({
       ...analysis,
       stored: points.length,

@@ -115,6 +115,55 @@ export async function eraseDatabaseAndKey(
   await ports.secrets.delete(keyName);
 }
 
+/** The one database of a process (`createDatabaseGate`). */
+export interface DatabaseGate {
+  /** The open database: opened on first use, opened again after a failed try. */
+  open(): Promise<Opened>;
+  /** Erases the file and its key (`eraseDatabaseAndKey`); an open waits until it is done. */
+  erase(): Promise<void>;
+}
+
+/**
+ * The one connection of a process, and its erasing (issue #7). The location task opens the
+ * database as the screens do; an open between the deletion of the file and that of its key would
+ * make a new file with the old key, which the next start cannot read and replaces, losing every
+ * trip recorded since. So the erasing first stops what could open the database meanwhile (the
+ * location updates, `stopUpdates`; a stop that fails does not stop the erasing), lets an open that
+ * is under way end, and every open waits until the erasing is done. An open that worked meanwhile
+ * means the database is sound: it is kept, and nothing is erased.
+ */
+export function createDatabaseGate(deps: {
+  open: () => Promise<Opened>;
+  erase: () => Promise<void>;
+  stopUpdates: () => Promise<void>;
+}): DatabaseGate {
+  let opened: Promise<Opened> | null = null;
+  let erasing: Promise<void> | null = null;
+
+  const open = (): Promise<Opened> => {
+    if (erasing !== null) return erasing.catch(() => undefined).then(open);
+    opened ??= deps.open().catch((error: unknown) => {
+      opened = null;
+      throw error;
+    });
+    return opened;
+  };
+
+  const erase = (): Promise<void> => {
+    erasing ??= (async () => {
+      await deps.stopUpdates().catch(() => undefined);
+      if (opened !== null && (await opened.then(() => true).catch(() => false))) return;
+      opened = null;
+      await deps.erase();
+    })().finally(() => {
+      erasing = null;
+    });
+    return erasing;
+  };
+
+  return { open, erase };
+}
+
 /** Closes a file while another error is on its way, so nothing the close does replaces it. */
 async function closeQuietly(file: FileHandle): Promise<void> {
   try {

@@ -4,7 +4,8 @@ import { AppState } from "react-native";
 import { DISCLOSURE_ACCEPTED, GUIDE_SHOWN } from "../../core/settings.ts";
 import { t } from "../../i18n/index.ts";
 import { Screen } from "../components/Screen.tsx";
-import { CannotRecord, ensureRecording, resumeTrip, startTrip } from "../../native/actions.ts";
+import { CannotRecord } from "../../native/actions.ts";
+import { carryOut, type Next } from "../record/carry-out.ts";
 import {
   locationAccess,
   locationReadiness,
@@ -14,7 +15,7 @@ import {
   requestLocation,
 } from "../../native/permissions.ts";
 import { notificationsAtStart } from "../../native/start.ts";
-import { getSettings, getStore } from "../../native/store.ts";
+import { getSettings } from "../../native/store.ts";
 import { onReturnFromAway } from "../system/foreground.ts";
 import { tOs } from "../system/os-text.ts";
 import {
@@ -30,37 +31,9 @@ import {
   type LocationAccess,
   type Step,
 } from "../../core/permission-flow.ts";
-import type { Nav, Route } from "../view/router.ts";
+import type { Nav } from "../view/router.ts";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { HEADER_BUTTON } from "../look.ts";
-
-type Next = Extract<Route, { name: "permissions" }>["next"];
-
-/**
- * What the driver was doing when the way led here: a new trip, the paused one going on, or the
- * recording of the open trip started again. A phone that still cannot record throws `CannotRecord`
- * in each case, and the screen shows what stands in the way.
- */
-async function carryOut(next: Next): Promise<void> {
-  switch (next) {
-    case "start":
-      await startTrip();
-      return;
-    case "resume": {
-      const active = await (await getStore()).activeTrip();
-      if (active?.state === "paused") await resumeTrip(active.id);
-      return;
-    }
-    case "restart": {
-      const ensured = await ensureRecording({ force: true });
-      if (ensured.kind === "blocked") throw new CannotRecord(ensured.reason);
-      return;
-    }
-    case "locate":
-      // Nothing to start: the map shows the position once location is allowed (G2b).
-      return;
-  }
-}
 
 /** Whether location is switched on for the whole phone (Android reads a permission granted with it off). */
 async function servicesOn(): Promise<boolean> {

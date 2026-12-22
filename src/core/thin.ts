@@ -42,7 +42,10 @@ export function keepFix(last: Anchor | null, fix: Anchor, thinning: Thinning): b
  *
  * `last` is the last stored fix of the trip, read in the same transaction as the write (`null` when
  * the trip has none yet); `since` is the start of the trip's current segment in milliseconds: the
- * start of the trip, or of the last Resume.
+ * start of the trip, or of the last Resume, in the clock of the positions (the offset of the
+ * phone's clock taken off, `clock.ts`). A fix later than `notAfter` is dropped as well: a time far
+ * in the future is a fault of the location service, and kept it would be the last stored fix,
+ * which every later one must follow (issue #6).
  *
  * In `mileage-app` this is part of `appendFixes` of its store; here it is pure, so the store only
  * writes what it returns.
@@ -52,13 +55,14 @@ export function acceptFixes(
   since: number,
   incoming: readonly NewFix[],
   thinning: Thinning = RECORDING_THINNING,
+  notAfter: number = Number.POSITIVE_INFINITY,
 ): NewFix[] {
   const notBefore = since - EARLY_FIX_MS;
   let anchor = last;
   const kept: NewFix[] = [];
   const ordered = [...incoming].sort((a, b) => a.t - b.t);
   for (const fix of ordered) {
-    if (!plausible(fix) || fix.t < notBefore) continue;
+    if (!plausible(fix) || fix.t < notBefore || fix.t > notAfter) continue;
     if (anchor !== null && fix.t <= anchor.t) continue;
     if (!keepFix(anchor, fix, thinning)) continue;
     kept.push(fix);
