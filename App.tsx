@@ -3,11 +3,13 @@ import { StatusBar } from "expo-status-bar";
 import type { ReactNode } from "react";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "./src/i18n/index.ts";
+import { useNetworkNotice } from "./src/ui/hooks/network-notice.ts";
 import { useStore } from "./src/ui/hooks/store.ts";
 import { useThemeChoice } from "./src/ui/hooks/theme-choice.ts";
 import { Screen } from "./src/ui/components/Screen.tsx";
 import { Routes } from "./src/ui/Routes.tsx";
 import { Failed } from "./src/ui/screens/Failed.tsx";
+import { NetworkNotice } from "./src/ui/screens/NetworkNotice.tsx";
 
 /** Hands the space of the system bars to the components of `@obop/ui-native`. */
 function Insets({ children }: { children: ReactNode }) {
@@ -32,9 +34,20 @@ function Root() {
   }
   return (
     <ChosenTheme>
-      <Routes store={loaded.store} recoveredStaleFile={loaded.recoveredStaleFile} />
+      <Opened store={loaded.store} recoveredStaleFile={loaded.recoveredStaleFile} />
     </ChosenTheme>
   );
+}
+
+/**
+ * The trips are open: the notice of what leaves the phone first, while it is still to be read
+ * (issue #10), then the screens. The map is drawn only after it, so no tile is asked for before.
+ */
+function Opened(props: Parameters<typeof Routes>[0]) {
+  const notice = useNetworkNotice();
+  if (notice.due === null) return <Loading />;
+  if (notice.due) return <NetworkNotice onRead={notice.read} />;
+  return <Routes {...props} />;
 }
 
 /**

@@ -208,6 +208,70 @@ export const MIGRATIONS: readonly Migration[] = [
       await tx.exec("CREATE UNIQUE INDEX trip_number ON trip (number) WHERE number IS NOT NULL");
     },
   },
+  {
+    version: 8,
+    description: "saved places",
+    up: async (tx) => {
+      // The places the driver saved on the map (G4, docs/spec.md 15.4): a name and where it is. A
+      // name is held once whatever its capitals ("Office" and "office" are one place, "Örebro"
+      // and "örebro" too), so a trip's From and To can be matched to a place later: by `folded`,
+      // the name without capitals in every alphabet (`foldName` of `places.ts`), since NOCASE
+      // folds A to Z only (issue #13). In the same encrypted file as the trips.
+      await tx.exec(`
+        CREATE TABLE place (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80 AND name = trim(name)),
+          folded TEXT NOT NULL CHECK (length(folded) >= 1),
+          lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+          lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+          created_at INTEGER NOT NULL
+        ) STRICT
+      `);
+      await tx.exec("CREATE UNIQUE INDEX place_name ON place (folded)");
+    },
+  },
+  {
+    version: 9,
+    description: "the route marked by hand for a trip added by hand",
+    up: async (tx) => {
+      // The points of the route a trip added by hand was marked with on the map (G4c, docs/spec.md
+      // 15.4), in order: From first, To last, the points on the way between. Its km are the length
+      // of the line through them. Not positions of a recording: no time, no segment, no accuracy,
+      // so not in `point`. They go with their trip.
+      await tx.exec(`
+        CREATE TABLE trip_mark (
+          trip_id TEXT NOT NULL REFERENCES trip (id) ON DELETE CASCADE,
+          seq INTEGER NOT NULL CHECK (seq >= 1),
+          lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+          lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+          PRIMARY KEY (trip_id, seq)
+        ) STRICT, WITHOUT ROWID
+      `);
+    },
+  },
+  {
+    version: 10,
+    description: "the phone's clock against the clock of the positions",
+    up: async (tx) => {
+      // The offset of the phone's clock (`core/clock.ts`, issue #6): one row, the phone's. The run
+      // is the deliveries in a row that disagree with the offset, which change it when enough of
+      // them agree with each other.
+      await tx.exec(`
+        CREATE TABLE clock (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          offset_ms INTEGER NOT NULL,
+          run_lag_ms INTEGER,
+          run_last_t INTEGER,
+          run_count INTEGER NOT NULL DEFAULT 0 CHECK (run_count >= 0)
+        ) STRICT
+      `);
+      // The offset a segment is held to: the phone's when it started, raised when the phone's
+      // goes up during it, never lowered (a clock put right during a drive must not drop the
+      // positions taken before). A position older than the start of its segment less this offset
+      // is dropped, when stored and when counted. The segments recorded before count as before.
+      await tx.exec("ALTER TABLE segment ADD COLUMN clock_offset_ms INTEGER NOT NULL DEFAULT 0");
+    },
+  },
 ];
 
 /** The version of the tables this build works with. */

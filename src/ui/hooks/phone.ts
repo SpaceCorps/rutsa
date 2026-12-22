@@ -40,9 +40,11 @@ export function useNow(intervalMs = 1000): number {
  * What the phone says about recording (`ui/view/status.ts`): the readiness of the location and
  * whether notifications are allowed. Read now, on every return to the front (back from the
  * settings), and every 15 s while the app is in front, since location can be switched in the
- * quick settings without leaving the app. `null` until the first answer.
+ * quick settings without leaving the app; and again whenever `again` changes (the screen shown, so
+ * a return from the permissions shows a position allowed there at once, G2b). `null` until the
+ * first answer.
  */
-export function usePhoneStatus(): PhoneStatus | null {
+export function usePhoneStatus(again?: unknown): PhoneStatus | null {
   const [status, setStatus] = useState<PhoneStatus | null>(null);
   useEffect(() => {
     let alive = true;
@@ -67,7 +69,7 @@ export function usePhoneStatus(): PhoneStatus | null {
       stop();
       clearInterval(timer);
     };
-  }, []);
+  }, [again]);
   return status;
 }
 

@@ -15,4 +15,10 @@ describe("the native texts", () => {
       }
     }
   });
+
+  test("the iOS dialog that asks for the location says what it is for: the trips and the map", () => {
+    const text = NATIVE_TEXTS.en.locationWhenInUse;
+    expect(text).toContain("records the route of a trip you start");
+    expect(text).toContain("shows where you are on its map");
+  });
 });

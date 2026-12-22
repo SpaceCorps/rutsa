@@ -47,6 +47,8 @@ vi.mock("expo-location", () => ({
 
 const store = vi.hoisted(() => ({
   active: null as { id: string } | null,
+  /** What the next reads of the open trip answer, before `active`: a trip started meanwhile. */
+  reads: [] as ({ id: string } | null)[],
   appended: [] as { id: string; count: number }[],
   /** How many of the fixes the store keeps; `null` keeps all. */
   keeps: null as number | null,
@@ -56,7 +58,7 @@ vi.mock("./store.ts", () => ({
   getStore: async () => {
     if (store.fails !== null) throw store.fails;
     return {
-      activeTrip: async () => store.active,
+      activeTrip: async () => (store.reads.length > 0 ? store.reads.shift()! : store.active),
       appendFixes: async (id: string, fixes: unknown[]) => {
         store.appended.push({ id, count: fixes.length });
         return store.keeps ?? fixes.length;
@@ -96,6 +98,7 @@ beforeEach(() => {
   location.registered = true;
   location.stopFails = false;
   store.active = null;
+  store.reads = [];
   store.appended.length = 0;
   store.keeps = null;
   store.fails = null;
@@ -136,6 +139,14 @@ describe("the background location task", () => {
     expect(location.stopped).toEqual([NAME]);
     expect(store.appended).toEqual([]);
     expect(changes.count).toBe(0);
+  });
+
+  test("a trip started before the stop runs keeps its updates: the open trip is read again", async () => {
+    // The delivery finds no trip; by the time its stop runs, a Start has opened one.
+    store.reads = [null, { id: "trip-2" }];
+    const { run } = await loadTask();
+    await run({ data: { locations: [position] } });
+    expect(location.stopped).toEqual([]);
   });
 
   test("a stop that fails is not an error of the task", async () => {

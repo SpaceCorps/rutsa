@@ -61,6 +61,17 @@ vi.mock("expo-sqlite", () => ({
   deleteDatabaseAsync: async (name: string) => {
     sqlite.deleted.push(name);
     await sqlite.file.deleteFile();
+    updates.steps.push("file deleted");
+  },
+}));
+
+/** The location updates, which the erasing stops before it deletes anything (issue #7). */
+const updates = vi.hoisted(() => ({ registered: true, steps: [] as string[] }));
+vi.mock("expo-location", () => ({
+  hasStartedLocationUpdatesAsync: async () => updates.registered,
+  stopLocationUpdatesAsync: async (name: string) => {
+    updates.steps.push(`updates ${name} stopped`);
+    updates.registered = false;
   },
 }));
 
@@ -78,6 +89,8 @@ async function load() {
 }
 
 beforeEach(() => {
+  updates.registered = true;
+  updates.steps = [];
   keychain.items.clear();
   keychain.sets.length = 0;
   keychain.deletes.length = 0;
@@ -168,6 +181,8 @@ describe("erasing the trips after a failed open", () => {
     await expect(openDatabase()).rejects.toThrow(/file is not a database/);
 
     await eraseDatabase();
+    // The updates first, so no delivery opens the file between the file and the key (issue #7).
+    expect(updates.steps).toEqual(["updates org.obop.rutsa.location stopped", "file deleted"]);
     expect(sqlite.deleted).toEqual([FILE]);
     expect(keychain.deletes).toEqual([KEY_NAME]);
 

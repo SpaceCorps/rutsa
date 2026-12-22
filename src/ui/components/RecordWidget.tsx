@@ -1,8 +1,9 @@
 import { Text, useTheme } from "@obop/ui-native";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, Pressable, View } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Animated, Easing, Pressable, View } from "react-native";
 import type { Trip } from "../../core/types.ts";
 import { t } from "../../i18n/index.ts";
+import { useReduceMotion } from "../hooks/motion.ts";
 import { GROUP_INSET, RECORD_RED, TAB_BAR_LINE } from "../look.ts";
 
 import { tripName } from "../view/trip-label.ts";
@@ -16,19 +17,7 @@ const PULSE_MS = 1000;
  */
 export function PulsingDot({ color }: { color: string }) {
   const opacity = useRef(new Animated.Value(1)).current;
-  const [still, setStill] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled().then(
-      (reduce) => alive && setStill(reduce),
-      () => undefined,
-    );
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setStill);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
+  const still = useReduceMotion();
   useEffect(() => {
     if (still) {
       opacity.setValue(1);

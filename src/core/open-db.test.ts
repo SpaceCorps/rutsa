@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { FakeDatabaseFile, FakeSecrets, fakePorts } from "../test-support/fake-file.ts";
-import { canErase, databaseProblem, eraseDatabaseAndKey, openDatabase } from "./open-db.ts";
+import {
+  canErase,
+  createDatabaseGate,
+  databaseProblem,
+  eraseDatabaseAndKey,
+  openDatabase,
+  type Opened,
+} from "./open-db.ts";
 import { SCHEMA_VERSION, SchemaError } from "./schema.ts";
 
 const NAME = "org.obop.rutsa.database-key";
@@ -218,5 +225,99 @@ describe("erasing the trips when the database cannot be opened", () => {
       ),
     ).rejects.toThrow("Cannot delete");
     expect(secrets.items.get(NAME)).toBe(OLD_KEY);
+  });
+});
+
+describe("the one database of a process, while its trips are erased (issue #7)", () => {
+  /** A file that no key in the secure store fits, so the open fails, as on the screen of the failure. */
+  async function lostKey() {
+    await file.makeFile(OLD_KEY);
+    secrets.items.set(NAME, "d".repeat(64));
+  }
+
+  /** A gate over the fake file; `between` runs after the file is deleted and before the key is. */
+  function gateWith(steps: string[], between?: () => void, stopFails = false) {
+    const ports = fakePorts(file, secrets, "e".repeat(64));
+    return createDatabaseGate({
+      open: () => {
+        steps.push("open");
+        return openDatabase(ports, NAME);
+      },
+      erase: () =>
+        eraseDatabaseAndKey(
+          {
+            deleteFile: async () => {
+              await ports.deleteFile();
+              steps.push("file deleted");
+              between?.();
+            },
+            secrets: {
+              delete: async (name) => {
+                await secrets.delete(name);
+                steps.push("key deleted");
+              },
+            },
+          },
+          NAME,
+        ),
+      stopUpdates: async () => {
+        steps.push("updates stopped");
+        if (stopFails) throw new Error("the service is gone");
+      },
+    });
+  }
+
+  test("a delivery that opens between the file and the key waits, and gets a new file with a new key", async () => {
+    await lostKey();
+    const steps: string[] = [];
+    const delivery: { open?: Promise<Opened> } = {};
+    const gate = gateWith(steps, () => {
+      delivery.open = gate.open();
+    });
+    await expect(gate.open()).rejects.toThrow(/file is not a database/);
+    steps.length = 0;
+
+    await gate.erase();
+    const opened = await delivery.open;
+    if (opened === undefined) throw new Error("the delivery did not open");
+    expect(steps).toEqual(["updates stopped", "file deleted", "key deleted", "open"]);
+    expect(opened.fresh).toBe(true);
+    // The file and the key that the next start finds belong together.
+    expect(secrets.items.get(NAME)).toBe("e".repeat(64));
+    expect(file.keyOfFile).toBe("e".repeat(64));
+    const next = await openDatabase(fakePorts(file, secrets, "f".repeat(64)), NAME);
+    expect(next.recoveredStaleFile).toBe(false);
+  });
+
+  test("updates that cannot be stopped do not stop the erasing", async () => {
+    await lostKey();
+    const steps: string[] = [];
+    const gate = gateWith(steps, undefined, true);
+    await gate.erase();
+    expect(steps).toEqual(["updates stopped", "file deleted", "key deleted"]);
+    expect((await gate.open()).fresh).toBe(true);
+  });
+
+  test("an open that worked before the erasing keeps the database, and nothing is erased", async () => {
+    const steps: string[] = [];
+    const gate = gateWith(steps);
+    const opened = await gate.open();
+    await gate.erase();
+    expect(steps).toEqual(["open", "updates stopped"]);
+    expect(await gate.open()).toBe(opened);
+    expect(file.deletes).toBe(0);
+  });
+
+  test("an erasing that fails lets the opens go on", async () => {
+    await lostKey();
+    const gate = createDatabaseGate({
+      open: () => openDatabase(fakePorts(file, secrets), NAME),
+      erase: async () => {
+        throw new Error("Cannot delete a database that is open");
+      },
+      stopUpdates: async () => undefined,
+    });
+    await expect(gate.erase()).rejects.toThrow("Cannot delete");
+    await expect(gate.open()).rejects.toThrow(/file is not a database/);
   });
 });

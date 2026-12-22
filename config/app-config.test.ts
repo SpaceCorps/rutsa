@@ -29,13 +29,20 @@ interface Manifest {
     application?: { $: Record<string, string> }[];
   };
 }
+interface GradleProperty {
+  type: string;
+  key?: string;
+  value?: string;
+}
 interface Introspected {
   name: string;
   slug: string;
   version: string;
   android: { package: string };
   ios: { bundleIdentifier: string; infoPlist: Plist };
-  _internal: { modResults: { android: { manifest: Manifest } } };
+  _internal: {
+    modResults: { android: { manifest: Manifest; gradleProperties: GradleProperty[] } };
+  };
 }
 
 function run(env: Record<string, string> = {}) {
@@ -161,6 +168,20 @@ describe("the configuration that expo prebuild gets", { timeout: 30_000 }, () =>
       expect(removed, name).toContain(P(name));
       expect(asked, name).not.toContain(P(name));
     }
+  });
+
+  test("the app may reach the network, for the tiles of the map, in every build", () => {
+    // Until G1 a manifest of the release build removed INTERNET; the map needs it (docs/spec.md
+    // 14.3 "The map"), so nothing removes it now.
+    const { asked, removed } = permissions(introspect());
+    expect(asked).toContain(P("INTERNET"));
+    expect(removed).not.toContain(P("INTERNET"));
+  });
+
+  test("the map uses MapLibre's own location engine on Android, not Google Play Services", () => {
+    const properties = introspect()._internal.modResults.android.gradleProperties;
+    const engine = properties.find((p) => p.key === "org.maplibre.reactnative.locationEngine");
+    expect(engine?.value).toBe("default");
   });
 
   test("the app is dark, and so is what the system draws for it", () => {

@@ -1,3 +1,4 @@
+import type { LatLon } from "@obop/trip-core";
 import type { TripDetails } from "./details.ts";
 import type { TripProgress } from "./progress.ts";
 import type { NewFix, StoredPoint, Trip } from "./types.ts";
@@ -28,9 +29,10 @@ export interface TripRepository {
    * Stores the fixes of one delivery of the location service, in the trip's current segment, after
    * `acceptFixes` (`thin.ts`) has chosen them. Answers how many were stored. A trip that is paused,
    * ended or gone takes none and answers 0: a delivery that arrives after Pause or Stop is not an
-   * error.
+   * error. `now` is the phone's time at the delivery, which measures the offset of its clock
+   * (`clock.ts`, issue #6); without it the fixes are taken as just taken.
    */
-  appendFixes(tripId: string, fixes: readonly NewFix[]): Promise<number>;
+  appendFixes(tripId: string, fixes: readonly NewFix[], now?: number): Promise<number>;
 
   /** `recording` to `paused`. Throws `TripStateError` from any other state. */
   pauseTrip(tripId: string, at: number): Promise<Trip>;
@@ -68,11 +70,28 @@ export interface TripRepository {
   updateDetails(tripId: string, details: TripDetails): Promise<Trip>;
 
   /**
-   * A trip the driver types afterwards (D7): ended, source `manual`, no points; its texts by the
-   * rules of `details.ts` (`DetailsTooLong` refuses one that is too long). The checks of the typed
-   * times and km against the clock and the other trips are made before (`core/manual.ts`).
+   * A trip the driver types afterwards (D7): ended, source `manual`, no positions; its texts by
+   * the rules of `details.ts` (`DetailsTooLong` refuses one that is too long), and the route it
+   * was marked with on the map (G4c), in the same transaction. The checks of the typed times and
+   * the km against the clock and the other trips are made before (`core/manual.ts`).
    */
   addManualTrip(input: ManualTrip): Promise<Trip>;
+
+  /**
+   * The route a trip added by hand was marked with (G4c), From first and To last; empty for a
+   * recorded trip and for one added by hand before routes were marked.
+   */
+  marks(tripId: string): Promise<LatLon[]>;
+
+  /**
+   * Marks the route of a trip added by hand again, from the Edit of its screen (issue #11): its
+   * points replace the old ones and its km become the length of the new line, whole metres, as
+   * Manual add counts them (`checkRoute` of `manual.ts`). The km are never typed. A route that
+   * `checkRoute` refuses (fewer than two points, 0 km, more than `MAX_KM`) throws `RangeError`, and
+   * so does a recorded trip, whose km are measured; `TripNotFound` when there is none. Nothing is
+   * changed then.
+   */
+  updateRoute(tripId: string, route: readonly LatLon[]): Promise<Trip>;
 
   /** One trip, or `null` when there is none with this id. */
   getTrip(tripId: string): Promise<Trip | null>;
@@ -102,8 +121,13 @@ export interface ManualTrip {
   startedAt: number;
   /** Not before `startedAt`. */
   endedAt: number;
-  /** Metres, 0 or more. */
+  /** Metres, 0 or more: the length of `route` when there is one (`core/route-line.ts`). */
   distanceM: number;
+  /**
+   * The route marked on the map (G4c): two points or more, From first and To last. Left out, the
+   * trip has none (the km typed before G4c).
+   */
+  route?: readonly LatLon[];
   /** What the driver calls it; untitled, it gets the next number (D7). */
   name?: string | null;
   from?: string | null;

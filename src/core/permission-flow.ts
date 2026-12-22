@@ -50,11 +50,17 @@ export function stepAfterAccess(access: LocationAccess): Step {
  * The first step of a Start: the disclosure until it has been read; after that a granted
  * permission goes straight to the trip (`begin`), and whatever stands in the way is shown with its
  * way on. A permission that was not asked yet shows the disclosure again, whose button shows the
- * system dialog.
+ * system dialog. The note on keeping the app running (`guide`) comes once before the first trip
+ * also when location was allowed on the way to the map (Show my location), which skips it
+ * (`guideSeen`, issue #13).
  */
-export function firstStep(accepted: boolean, access: LocationAccess): Step | "begin" {
+export function firstStep(
+  accepted: boolean,
+  access: LocationAccess,
+  guideSeen = true,
+): Step | "begin" {
   if (!accepted) return "disclosure";
-  if (access === "granted") return "begin";
+  if (access === "granted") return guideSeen ? "begin" : "guide";
   if (access === "ask") return "disclosure";
   return stepAfterAccess(access);
 }
@@ -90,6 +96,48 @@ export function waitsForFix(step: Step): boolean {
  * the trip starts without another tap (US-18 AC5); the start itself finds a location switch that
  * is still off. Otherwise the step shows what still stands in the way.
  */
-export function stepOnReturn(access: LocationAccess): Step | "begin" {
-  return access === "granted" ? "begin" : stepAfterAccess(access);
+export function stepOnReturn(access: LocationAccess, guideSeen = true): Step | "begin" {
+  if (access === "granted") return guideSeen ? "begin" : "guide";
+  return stepAfterAccess(access);
+}
+
+/**
+ * The way to the phone's position on the map (G2b, Show my location without location allowed):
+ * the same explanation and the same steps as the way to a recording, with three differences. An
+ * approximate permission is enough to show where the phone is; there is no note about the
+ * notifications and no guide about keeping the app running, which are for a recording; and when
+ * location is allowed and switched on, the way ends (`done`): back to the map, which shows the
+ * position. `servicesOn` is whether location is switched on for the whole phone: Android reads the
+ * permission granted with it off, so it is asked apart.
+ */
+export type LocateStep = Step | "done";
+
+/** Whether the map can show the phone's position with this access. */
+function canLocate(access: LocationAccess): boolean {
+  return access === "granted" || access === "approximate";
+}
+
+/** The step after an answer about the location permission, on the way to the position. */
+export function locateAfterAccess(access: LocationAccess, servicesOn: boolean): LocateStep {
+  if (canLocate(access)) return servicesOn ? "done" : "services";
+  if (access === "services_off") return "services";
+  return access === "ask" ? "denied" : "blocked";
+}
+
+/**
+ * The first step of Show my location: the explanation until it has been read, or while the
+ * permission was never asked (its button shows the system dialog); else as `locateAfterAccess`.
+ */
+export function locateFirstStep(
+  accepted: boolean,
+  access: LocationAccess,
+  servicesOn: boolean,
+): LocateStep {
+  if (!accepted || access === "ask") return "disclosure";
+  return locateAfterAccess(access, servicesOn);
+}
+
+/** The step when the driver comes back from the settings on the way to the position: no dialog. */
+export function locateOnReturn(access: LocationAccess, servicesOn: boolean): LocateStep {
+  return locateAfterAccess(access, servicesOn);
 }

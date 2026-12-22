@@ -23,7 +23,15 @@ describe("migrate", () => {
     expect(await schemaVersion(db)).toBe(0);
     expect(await migrate(db)).toEqual({ from: 0, to: SCHEMA_VERSION });
     expect(await schemaVersion(db)).toBe(SCHEMA_VERSION);
-    expect(await tables(db)).toEqual(["meta", "point", "segment", "trip"]);
+    expect(await tables(db)).toEqual([
+      "clock",
+      "meta",
+      "place",
+      "point",
+      "segment",
+      "trip",
+      "trip_mark",
+    ]);
   });
 
   test("a file that is up to date is left as it is, with its trips", async () => {
@@ -166,6 +174,20 @@ describe("migrate", () => {
     await db.run("INSERT INTO segment (trip_id, segment, started_at) VALUES ('r', 1, 20000)");
     await migrate(db);
     expect(await db.one("SELECT ended_at FROM segment")).toEqual({ ended_at: null });
+  });
+
+  test("a file of version 9 keeps its segments, held to a clock that is right, and has no offset yet", async () => {
+    const db = memoryDb();
+    await migrate(db, MIGRATIONS.slice(0, 9));
+    await db.run(
+      "INSERT INTO trip (id, state, source, started_at, segment) VALUES ('r', 'recording', 'recorded', 20000, 1)",
+    );
+    await db.run("INSERT INTO segment (trip_id, segment, started_at) VALUES ('r', 1, 20000)");
+    expect(await migrate(db)).toEqual({ from: 9, to: SCHEMA_VERSION });
+    expect(await db.all("SELECT trip_id, started_at, clock_offset_ms FROM segment")).toEqual([
+      { trip_id: "r", started_at: 20000, clock_offset_ms: 0 },
+    ]);
+    expect(await db.all("SELECT * FROM clock")).toEqual([]);
   });
 
   test("a file of version 4 keeps its trips, which have no name yet", async () => {
@@ -352,6 +374,21 @@ describe("the rules of the tables", () => {
     await segment(["t1", 2, 2_000]);
     await db.run("DELETE FROM trip WHERE id = ?", ["t1"]);
     expect(await db.one("SELECT COUNT(*) AS n FROM segment")).toEqual({ n: 0 });
+  });
+
+  test("the marked route of a trip: once per sequence number, on the Earth, gone with its trip (G4c)", async () => {
+    const mark = (values: SqlValue[]) =>
+      db.run("INSERT INTO trip_mark (trip_id, seq, lat, lon) VALUES (?, ?, ?, ?)", values);
+    await expect(mark(["nobody", 1, 59.33, 18.06])).rejects.toThrow();
+    await trip({ source: "manual", state: "ended", ended_at: 2_000, distance_m: 1_000 });
+    await mark(["t1", 1, 59.33, 18.06]);
+    await mark(["t1", 2, 59.34, 18.07]);
+    await expect(mark(["t1", 2, 59.35, 18.08])).rejects.toThrow();
+    await expect(mark(["t1", 0, 59.35, 18.08])).rejects.toThrow();
+    await expect(mark(["t1", 3, 91, 18.08])).rejects.toThrow();
+    await expect(mark(["t1", 3, 59.35, 181])).rejects.toThrow();
+    await db.run("DELETE FROM trip WHERE id = ?", ["t1"]);
+    expect(await db.one("SELECT COUNT(*) AS n FROM trip_mark")).toEqual({ n: 0 });
   });
 
   test("a setting is kept once per key and always has a value", async () => {

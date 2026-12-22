@@ -75,6 +75,58 @@ describe("the catalogue", () => {
     }
   });
 
+  test("the explanation before the first trip says what the map sends, on both systems", () => {
+    // The tiles of the map come from a server that sees the areas shown, which lie along a trip
+    // while the map follows or shows it; a search sends the middle of the map to about 1 km
+    // (docs/spec.md 15.4, issues #9 and #10). The explanation says so, and no longer that the
+    // server never sees the trips.
+    for (const system of ["android", "ios"] as const) {
+      const text = tOn(system, "disclosure.body");
+      expect(text, system).toContain("OpenFreeMap");
+      expect(text, system).toContain("sees your IP address and the areas the map shows");
+      expect(text, system).toContain("those areas lie along the trip");
+      expect(text, system).toContain("the middle of the map to about 1 km");
+      expect(text, system).not.toMatch(/never your trips/);
+    }
+    // Since G2 the map shows the position outside a trip too; the explanation says so (G2b).
+    for (const system of ["android", "ios"] as const) {
+      expect(tOn(system, "disclosure.body"), system).toContain(
+        "While the map is on the screen, it also shows where you are; that position is not kept.",
+      );
+    }
+    // The backup of the iPhone is named on iOS only.
+    expect(tOn("ios", "disclosure.body")).toContain("backup");
+    expect(tOn("android", "disclosure.body")).not.toContain("backup");
+  });
+
+  test("the notice of the first start says what leaves the phone, the same on both systems", () => {
+    // Issue #10: shown before the map loads a tile; the same statements as the explanation.
+    const notice = [
+      "notice.body.trips",
+      "notice.body.tiles",
+      "notice.body.search",
+      "notice.body.rest",
+    ] as const;
+    for (const key of notice) expect(`${key}.ios` in en, key).toBe(false);
+    const text = notice.map((key) => t(key)).join(" ");
+    expect(text).toContain("OpenFreeMap");
+    expect(text).toContain("those areas lie along the trip");
+    expect(text).toContain("Photon");
+    expect(text).toContain("the middle of the map to about 1 km");
+    expect(text).toContain("Nothing else leaves the phone.");
+  });
+
+  test("the steps on the way to the position on the map speak of the map, never of a trip", () => {
+    const locate = entries.filter(
+      ([key]) => key.startsWith("permission.") && key.includes(".locate"),
+    );
+    expect(locate.length).toBeGreaterThanOrEqual(5);
+    for (const [key, text] of locate) {
+      expect(text, key).not.toMatch(/trip/i);
+      expect(text, key).toMatch(/where you are/);
+    }
+  });
+
   test("a key with plural forms has both forms, and each form shows the count", () => {
     const plural = entries.filter(([key]) => /\.(one|other)$/.test(key));
     const bases = new Set(plural.map(([key]) => key.replace(/\.(one|other)$/, "")));

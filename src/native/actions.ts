@@ -1,12 +1,14 @@
+import type { LatLon } from "@obop/trip-core";
 import type { TripDetails } from "../core/details.ts";
+import { fillFromPlaces, type Place } from "../core/places.ts";
 import { createRecording, type Ensured, type Recording } from "../core/recording.ts";
 import type { ManualTrip, TripRepository } from "../core/repository.ts";
-import { createSerial } from "../core/serial.ts";
 import type { Trip } from "../core/types.ts";
 import { emitChange } from "./bus.ts";
 import { locationReadiness } from "./permissions.ts";
 import { recordingLive, startRecording, stopRecording } from "./recorder.ts";
-import { getStore } from "./store.ts";
+import { serial } from "./queue.ts";
+import { getPlaces, getStore } from "./store.ts";
 
 export { CannotRecord } from "../core/recording.ts";
 
@@ -18,9 +20,9 @@ export { CannotRecord } from "../core/recording.ts";
  *
  * After `mileage-app` (`src/native/actions.ts`), without what talks to its server.
  */
-// The actions run one after another (`core/serial.ts`): the check of a recording and a Start that
-// goes on by itself both run when the app comes back to the front.
-const serial = createSerial();
+// The actions run one after another (`queue.ts`): the check of a recording and a Start that goes
+// on by itself both run when the app comes back to the front, and the task's stop of the updates
+// with no trip open runs in the same queue.
 
 function run<T>(action: (recording: Recording) => Promise<T>): Promise<T> {
   return serial(async () => {
@@ -54,9 +56,20 @@ export function resumeTrip(tripId: string): Promise<Trip> {
   return run((r) => r.resume(tripId));
 }
 
-/** Ends the trip, with the details typed at Stop when given (D4b). */
+/**
+ * Ends the trip, with the details typed at Stop when given (D4b). A start or an end near a saved
+ * place fills From or To where they are empty (G4, `fillFromPlaces`); a failure there leaves the
+ * trip ended as it is.
+ */
 export function stopTrip(tripId: string, details?: TripDetails): Promise<Trip> {
-  return run((r) => r.stop(tripId, details));
+  return run(async (r) => {
+    const ended = await r.stop(tripId, details);
+    try {
+      return await fillFromPlaces(await getStore(), await (await getPlaces()).listPlaces(), ended);
+    } catch {
+      return ended;
+    }
+  });
 }
 
 /** Starts the open trip again from now: the same trip and number, its positions cleared. */
@@ -85,6 +98,11 @@ export function addManualTrip(input: ManualTrip): Promise<Trip> {
   return change((store) => store.addManualTrip(input));
 }
 
+/** Marks the route of a trip added by hand again, from the Edit of its screen (issue #11). */
+export function updateTripRoute(tripId: string, route: readonly LatLon[]): Promise<Trip> {
+  return change((store) => store.updateRoute(tripId, route));
+}
+
 /** Deletes a trip that ended, with its positions, from its screen (D6). */
 export function deleteTrip(tripId: string): Promise<void> {
   return change((store) => store.deleteTrip(tripId));
@@ -98,4 +116,25 @@ export function deleteTrip(tripId: string): Promise<void> {
  */
 export function ensureRecording(options: { force?: boolean } = {}): Promise<Ensured> {
   return run((r) => r.ensure(options));
+}
+
+/** A change of the saved places, in the same queue, after which the open screens are told (G4). */
+function placeChange<T>(work: () => Promise<T>): Promise<T> {
+  return serial(async () => {
+    try {
+      return await work();
+    } finally {
+      emitChange("places");
+    }
+  });
+}
+
+/** Saves a place picked on the map under the name typed (`core/place-store.ts`). */
+export function savePlace(name: string, lat: number, lon: number): Promise<Place> {
+  return placeChange(async () => (await getPlaces()).addPlace(name, lat, lon));
+}
+
+/** Deletes a saved place. */
+export function deletePlace(id: string): Promise<void> {
+  return placeChange(async () => (await getPlaces()).deletePlace(id));
 }

@@ -3,8 +3,11 @@ import { memoryDb } from "../test-support/memory-db.ts";
 import { migrate } from "./schema.ts";
 import {
   DISCLOSURE_ACCEPTED,
+  NETWORK_NOTICE,
+  NETWORK_NOTICE_VERSION,
   THEME,
   createSettings,
+  networkNoticeDue,
   themeChoiceOf,
   type Settings,
 } from "./settings.ts";
@@ -35,6 +38,24 @@ describe("the settings of the app", () => {
   test("a value is in the file: another connection to it reads it (the next start)", async () => {
     await settings.set(DISCLOSURE_ACCEPTED, "x");
     expect(await createSettings(db).get(DISCLOSURE_ACCEPTED)).toBe("x");
+  });
+});
+
+describe("the notice of what leaves the phone (issue #10)", () => {
+  test("is due on a first start, read once it is accepted, and stays read", async () => {
+    expect(networkNoticeDue(await settings.get(NETWORK_NOTICE))).toBe(true);
+    await settings.set(NETWORK_NOTICE, NETWORK_NOTICE_VERSION);
+    expect(networkNoticeDue(await createSettings(db).get(NETWORK_NOTICE))).toBe(false);
+  });
+
+  test("is due again when its text is newer than the one read", () => {
+    expect(networkNoticeDue("0")).toBe(true);
+    expect(networkNoticeDue(NETWORK_NOTICE_VERSION)).toBe(false);
+  });
+
+  test("is due though the explanation of the location was accepted before it existed", async () => {
+    await settings.set(DISCLOSURE_ACCEPTED, "2026-12-06T10:00:00.000Z");
+    expect(networkNoticeDue(await settings.get(NETWORK_NOTICE))).toBe(true);
   });
 });
 

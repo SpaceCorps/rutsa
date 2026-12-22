@@ -1,18 +1,43 @@
+import type { LatLon } from "@obop/trip-core";
 import { DETAIL_MAX, cleanText, codePoints } from "./details.ts";
 import { dayKey, momentOf } from "./present.ts";
 import type { ManualTrip } from "./repository.ts";
+import { lineMeters } from "./route-line.ts";
 import type { Trip } from "./types.ts";
 
 /**
- * The checks of a trip added by hand (D7, BR-28), on the texts of the form as typed. Pure, so they
- * are tested; the screen shows each problem under its field and the words come from the
- * catalogue. Times are typed in the phone's time zone and stored in UTC, like recorded ones.
+ * The checks of a trip added by hand (D7, BR-28), on the texts of the form as typed and the route
+ * marked on the map. Pure, so they are tested; the screen shows each problem under its field and
+ * the words come from the catalogue. Times are typed in the phone's time zone and stored in UTC,
+ * like recorded ones. The km are not typed since G4c: they are the length of the marked route.
  */
 
-/** The most km a typed trip may have: more is a slip of the finger. */
+/** The most km a trip added by hand may have: more is a slip of the finger. */
 export const MAX_KM = 2000;
 /** Above this average speed the driver is asked whether the trip is right (not refused). */
 export const FAST_KMH = 150;
+
+/**
+ * The km of a route marked by hand and what is wrong with it, for Manual add and for the Edit of a
+ * trip added by hand (issue #11): whole metres, as stored, the length of the straight lines through
+ * its points (`core/route-line.ts`); a route of one point or none has none. The km are never typed:
+ * points along the road bring them closer to the distance driven.
+ */
+export function checkRoute(route: readonly LatLon[]): {
+  distanceM: number | null;
+  problem?: "route_missing" | "km_zero" | "km_too_far";
+} {
+  if (route.length < 2) return { distanceM: null, problem: "route_missing" };
+  const distanceM = Math.round(lineMeters(route));
+  if (distanceM <= 0) return { distanceM, problem: "km_zero" };
+  if (distanceM / 1000 > MAX_KM) return { distanceM, problem: "km_too_far" };
+  return { distanceM };
+}
+
+/** The average speed of a trip of `distanceM` that took from `startedAt` to `endedAt`, in km/h. */
+export function speedKmh(distanceM: number, startedAt: number, endedAt: number): number | null {
+  return endedAt > startedAt ? distanceM / 1000 / ((endedAt - startedAt) / 3_600_000) : null;
+}
 
 /** The form as typed. */
 export interface ManualForm {
@@ -23,8 +48,11 @@ export interface ManualForm {
   start: string;
   /** How long it took, `1:15:30` (hours, minutes and seconds; `parseDuration`); the end follows. */
   duration: string;
-  /** `12.4` or `12,4`. */
-  km: string;
+  /**
+   * The route marked on the map (G4c): From first, To last, the points on the way between. Its km
+   * are the length of the line through them (`core/route-line.ts`).
+   */
+  route: readonly LatLon[];
   from: string;
   to: string;
   note: string;
@@ -41,7 +69,7 @@ export type ManualProblem =
   | "duration_zero"
   | "end_future"
   | "overlap"
-  | "km_format"
+  | "route_missing"
   | "km_zero"
   | "km_too_far"
   | "required"
@@ -109,12 +137,6 @@ export function durationFromParts(hours: string, minutes: string, seconds: strin
   return `${part(hours)}:${part(minutes).padStart(2, "0")}:${part(seconds).padStart(2, "0")}`;
 }
 
-/** `12.4` or `12,4` as a number, else `null`. */
-function parseKm(text: string): number | null {
-  const km = text.trim().replace(",", ".");
-  return /^\d+(\.\d+)?$/.test(km) ? Number(km) : null;
-}
-
 /** A required place: given and not too long. */
 function placeProblem(text: string, field: "from" | "to"): ManualProblem | null {
   const value = cleanText(text);
@@ -174,10 +196,9 @@ export function checkManual(
     if (overlaps) problems.start = "overlap";
   }
 
-  const km = parseKm(form.km);
-  if (km === null) problems.km = "km_format";
-  else if (km <= 0) problems.km = "km_zero";
-  else if (km > MAX_KM) problems.km = "km_too_far";
+  const marked = checkRoute(form.route);
+  const distanceM = marked.distanceM;
+  if (marked.problem !== undefined) problems.route = marked.problem;
 
   const fromProblem = placeProblem(form.from, "from");
   if (fromProblem) problems.from = fromProblem;
@@ -193,23 +214,28 @@ export function checkManual(
     endedAt !== null &&
     problems.start === undefined &&
     problems.duration === undefined;
-  const speedKmh =
-    timesRight && km !== null && problems.km === undefined && startedAt !== null && endedAt !== null
-      ? km / ((endedAt - startedAt) / 3_600_000)
+  const speed =
+    timesRight &&
+    distanceM !== null &&
+    problems.route === undefined &&
+    startedAt !== null &&
+    endedAt !== null
+      ? speedKmh(distanceM, startedAt, endedAt)
       : null;
 
   const ok = Object.keys(problems).length === 0 && startedAt !== null && endedAt !== null;
   return {
     problems,
     nextDay,
-    speedKmh,
+    speedKmh: speed,
     times: startedAt !== null && endedAt !== null ? { startedAt, endedAt } : null,
     trip:
-      ok && startedAt !== null && endedAt !== null && km !== null
+      ok && startedAt !== null && endedAt !== null && distanceM !== null
         ? {
             startedAt,
             endedAt,
-            distanceM: Math.round(km * 1000),
+            distanceM,
+            route: form.route.map(({ lat, lon }) => ({ lat, lon })),
             name: cleanText(form.name),
             from: cleanText(form.from),
             to: cleanText(form.to),

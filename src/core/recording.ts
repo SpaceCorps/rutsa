@@ -99,9 +99,10 @@ export interface Recording {
    * process and not silent for the whole segment (`recordingHealth` says `no_fix`; a car that
    * stands sends no position for a while, which is no reason). `force` (the driver's Restart of a
    * recording that seems stuck) starts them again in any case. When the phone cannot record, the
-   * reason is answered and the trip is left as it is (the driver decides, nothing is ended for
-   * them). A paused trip, or no trip, gets updates that were left running stopped. An error of the
-   * system is thrown, and the trip is not changed.
+   * reason is answered, also while the updates still run (location switched off during the trip),
+   * and the trip is left as it is (the driver decides, nothing is ended for them). A paused trip,
+   * or no trip, gets updates that were left running stopped. An error of the system is thrown,
+   * and the trip is not changed.
    */
   ensure(options?: { force?: boolean }): Promise<Ensured>;
 }
@@ -188,7 +189,14 @@ export function createRecording(deps: {
         await location.stop().catch(() => undefined);
         return trip === null ? { kind: "none" } : { kind: "paused", trip };
       }
-      if (now() - trip.segmentStartedAt < JUST_STARTED_MS) return { kind: "just_started", trip };
+      // A clock set back since the start gives a negative age: that is no start a moment ago, and
+      // the updates are checked as at any other time (issue #6).
+      const age = now() - trip.segmentStartedAt;
+      if (age >= 0 && age < JUST_STARTED_MS) return { kind: "just_started", trip };
+      // Asked before anything else: updates that still run say nothing about a location switched
+      // off since, and the driver learns of it now, not when the last position grows old.
+      const ready = await location.readiness();
+      if (ready !== "ready") return { kind: "blocked", trip, reason: ready };
       if (options.force !== true && (await location.live())) {
         const progress = await store.progress(trip.id);
         const health = recordingHealth({
@@ -198,8 +206,6 @@ export function createRecording(deps: {
         });
         if (health.kind !== "no_fix") return { kind: "running", trip };
       }
-      const ready = await location.readiness();
-      if (ready !== "ready") return { kind: "blocked", trip, reason: ready };
       await location.start();
       return { kind: "restarted", trip };
     },

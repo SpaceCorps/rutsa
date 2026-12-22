@@ -1,4 +1,4 @@
-import { Text, useTheme } from "@obop/ui-native";
+import { useTheme } from "@obop/ui-native";
 import { Text as PlainText, View } from "react-native";
 import { t } from "../../i18n/index.ts";
 import { InlineText } from "../components/InlineText.tsx";
@@ -49,28 +49,6 @@ export function DurationInput({
           />
         </View>
       ))}
-    </View>
-  );
-}
-
-/**
- * The km of a trip added by hand, in the place of the km of its card: the number typed in place,
- * grey until it is typed, and "km" always black, a space apart as in "0.0 km" of a trip.
- */
-export function KmInput({ value, onChange }: { value: string; onChange: (text: string) => void }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
-      <InlineText
-        value={value === "" ? null : value}
-        placeholder="0.0"
-        label={t("manual.km")}
-        onChange={onChange}
-        keyboardType="decimal-pad"
-        look="km"
-        maxLength={8}
-        testID="manual-km-input"
-      />
-      <Text variant="title">{t("manual.km.unit")}</Text>
     </View>
   );
 }

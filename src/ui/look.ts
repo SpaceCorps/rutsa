@@ -1,4 +1,5 @@
 import { PixelRatio } from "react-native";
+import type { MapPalette } from "./view/map-style.ts";
 
 /**
  * The look of Rutsa in one place: the colours the palette of `@obop/ui-native` does not have (the
@@ -41,6 +42,80 @@ export const DOT_NEW = "#ffd60a";
 export const DOT_ENDED = "#30d158";
 export const DOT_PAUSED = "#c7c7cc";
 
+/**
+ * The colours of the map (`view/map-style.ts`), in the dark: the ground near the screens' own dark,
+ * the roads lighter than the ground so they read first, motorways and trunk roads in a muted amber
+ * as on the maps people know, water a deep blue. The map the app shows while the app is dark.
+ */
+export const MAP_DARK: MapPalette = {
+  land: "#1c1c1e",
+  urban: "#222224",
+  park: "#1b3022",
+  wood: "#182a1e",
+  water: "#0e2638",
+  building: "#2a2a2d",
+  aeroway: "#28282b",
+  road: "#3a3a3d",
+  roadMajor: "#4b4b50",
+  highway: "#8a6d34",
+  highwayCasing: "#5a4622",
+  roadCasing: "#141416",
+  path: "#4a4a4e",
+  rail: "#47474b",
+  boundary: "#6e6e73",
+  label: "#e5e5ea",
+  roadLabel: "#aeaeb2",
+  waterLabel: "#6a9bc0",
+  labelHalo: "#1c1c1e",
+};
+
+/** The route of a trip on the map: the red of recording, which reads on both palettes. */
+export const MAP_ROUTE = RECORD_RED;
+
+/** The start of a route on the map: the green of a trip that ended. */
+export const MAP_START = DOT_ENDED;
+
+/** The end of a route on the map: the red of its line. */
+export const MAP_END = RECORD_RED;
+
+/** A pause of a route on the map, thin and dashed: it counts for nothing. */
+export const MAP_PAUSE = "#8e8e93";
+
+/** A saved place on the map, its dot and its name: the purple of iOS in the dark (G4). */
+export const MAP_PLACE = "#bf5af2";
+
+/** The phone's position on the map: the blue of iOS in the dark, as maps mark "you are here". */
+export const MAP_ME = "#0a84ff";
+
+/** The white ring round the phone's position, so it reads over a road and over the route. */
+export const MAP_ME_RING = "#ffffff";
+
+/**
+ * The same map in the light, for the light theme of stage 2 (the choice in Profile): a pale
+ * ground, white streets with a grey edge, yellow motorways, light blue water and green parks.
+ */
+export const MAP_LIGHT: MapPalette = {
+  land: "#f5f4f1",
+  urban: "#eeedea",
+  park: "#cdeac0",
+  wood: "#bfe0b1",
+  water: "#aad3f2",
+  building: "#e3e1dd",
+  aeroway: "#e6e4e0",
+  road: "#ffffff",
+  roadMajor: "#ffffff",
+  highway: "#fcd977",
+  highwayCasing: "#e4b54d",
+  roadCasing: "#d6d3ce",
+  path: "#c9c6bf",
+  rail: "#b8b5b0",
+  boundary: "#9e9aa6",
+  label: "#3c4043",
+  roadLabel: "#5f6368",
+  waterLabel: "#3f78a8",
+  labelHalo: "#ffffff",
+};
+
 // The sizes, in dp.
 
 /**
@@ -66,6 +141,9 @@ export const ROUND_ICON_SIZE = 32;
 
 /** The height of a button of the header, and so of the header. */
 export const HEADER_BUTTON = 40;
+
+/** The diameter of a round button over the map (Show my location). */
+export const MAP_BUTTON = 44;
 
 /** The thickness of the line round the switcher. */
 export const TAB_BAR_LINE = 1;

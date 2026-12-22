@@ -14,7 +14,8 @@ export type IconName =
   | "trash"
   | "person"
   | "clock"
-  | "record"
+  | "map"
+  | "locate"
   | "pause"
   | "stop"
   | "restart"
@@ -247,27 +248,67 @@ export function Icon({ name, color, size = 22 }: { name: IconName; color: string
           />
         </View>
       );
-    case "record":
+    case "map":
+      // A pin: a drop with its point down (a square rounded at three corners, turned), a dot in it.
       return (
         <View style={box}>
           <View
             style={{
               position: "absolute",
-              width: 20 * unit,
-              height: 20 * unit,
-              borderRadius: 10 * unit,
+              top: 2 * unit,
+              width: 14 * unit,
+              height: 14 * unit,
+              borderTopLeftRadius: 7 * unit,
+              borderTopRightRadius: 7 * unit,
+              borderBottomLeftRadius: 7 * unit,
+              borderWidth: 2,
+              borderColor: color,
+              transform: [{ rotate: "45deg" }],
+            }}
+          />
+          <View
+            style={{
+              position: "absolute",
+              top: 7 * unit,
+              width: 4 * unit,
+              height: 4 * unit,
+              borderRadius: 2 * unit,
+              backgroundColor: color,
+            }}
+          />
+        </View>
+      );
+    case "locate":
+      // A crosshair: a ring, a dot in it, and a short line out of it at each side.
+      return (
+        <View style={box}>
+          <View
+            style={{
+              position: "absolute",
+              width: 14 * unit,
+              height: 14 * unit,
+              borderRadius: 7 * unit,
               borderWidth: 2,
               borderColor: color,
             }}
           />
           <View
             style={{
-              width: 9 * unit,
-              height: 9 * unit,
-              borderRadius: 5 * unit,
+              position: "absolute",
+              width: 5 * unit,
+              height: 5 * unit,
+              borderRadius: 2.5 * unit,
               backgroundColor: color,
             }}
           />
+          {[
+            { top: 0, left: 10 * unit, width: 2, height: 4 * unit },
+            { bottom: 0, left: 10 * unit, width: 2, height: 4 * unit },
+            { left: 0, top: 10 * unit, width: 4 * unit, height: 2 },
+            { right: 0, top: 10 * unit, width: 4 * unit, height: 2 },
+          ].map((tick, i) => (
+            <View key={i} style={{ position: "absolute", backgroundColor: color, ...tick }} />
+          ))}
         </View>
       );
     case "pause":
