@@ -30,6 +30,8 @@ export type Route =
   | { name: "trip"; id: string }
   /** The route of a trip over the whole screen, from its card on the trip's screen (G3). */
   | { name: "route"; id: string }
+  /** The PDF of a trip, from Export in the menu of its screen: its preview and Share. */
+  | { name: "export"; id: string }
   /** A trip added by hand (D7). */
   | { name: "add" };
 
@@ -84,9 +86,11 @@ export function canGoBack(stack: readonly Route[]): boolean {
  * Whether the switcher with its tabs and the record widget shows: always on the tabs; over a
  * screen not while the keyboard is up (it would lift over the field being typed), and not while a
  * trip is edited on its screen, since a tab would leave it and drop what was typed (issue #12).
+ * The PDF of a trip has the whole screen, as a document opened on the phone.
  */
 export function switcherShown(route: Route, keyboard: boolean, editingTrip: boolean): boolean {
   if (route.name === "home") return true;
+  if (route.name === "export") return false;
   return !keyboard && !(route.name === "trip" && editingTrip);
 }
 

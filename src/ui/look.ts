@@ -1,5 +1,6 @@
 import { PixelRatio } from "react-native";
 import type { MapPalette } from "./view/map-style.ts";
+import type { DocumentPalette } from "./view/trip-document.ts";
 
 /**
  * The look of Rutsa in one place: the colours the palette of `@obop/ui-native` does not have (the
@@ -116,6 +117,26 @@ export const MAP_LIGHT: MapPalette = {
   labelHalo: "#ffffff",
 };
 
+/**
+ * The colours of a trip's PDF (`view/trip-document.ts`): printed on white whatever the theme, in
+ * the purple of the app (that of the light theme, which reads on paper), the route in the red of
+ * recording with its start in green, and a grey ground round the page in its preview.
+ */
+export const DOCUMENT: DocumentPalette = {
+  paper: "#ffffff",
+  ink: "#111318",
+  muted: "#5f6673",
+  line: "#e3e5ea",
+  soft: "#f4f5f8",
+  grid: "#e9ebf0",
+  accent: "#6d3fd0",
+  route: RECORD_RED,
+  start: "#1fa64a",
+  end: RECORD_RED,
+  backdrop: "#2c2c2e",
+  shadow: "rgba(0, 0, 0, 0.45)",
+};
+
 // The sizes, in dp.
 
 /**
@@ -141,6 +162,12 @@ export const ROUND_ICON_SIZE = 32;
 
 /** The height of a button of the header, and so of the header. */
 export const HEADER_BUTTON = 40;
+
+/** The width of a menu under a button of the header (`components/Menu.tsx`). */
+export const MENU_WIDTH = 224;
+
+/** The rounding of that menu, as the menus of iOS. */
+export const MENU_RADIUS = 14;
 
 /** The diameter of a round button over the map (Show my location). */
 export const MAP_BUTTON = 44;

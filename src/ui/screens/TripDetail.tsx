@@ -1,6 +1,6 @@
 import { Banner, Text, useTheme, useWords } from "@obop/ui-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Animated, BackHandler, Keyboard, View } from "react-native";
+import { Alert, Animated, BackHandler, Keyboard, View, type HostInstance } from "react-native";
 import type { TripDetails } from "../../core/details.ts";
 import { FAST_KMH, checkRoute, speedKmh } from "../../core/manual.ts";
 import { phoneTimeZone } from "../../core/present.ts";
@@ -11,6 +11,7 @@ import { deleteTrip, updateTripDetails, updateTripRoute } from "../../native/act
 import { CurrentWidget } from "../components/CurrentWidget.tsx";
 import { DetailRow } from "../components/DetailRow.tsx";
 import { Group } from "../components/Group.tsx";
+import { Menu } from "../components/Menu.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { TripNameInput } from "../components/TripNameInput.tsx";
 import { useMapSearch } from "../hooks/geocode.ts";
@@ -45,8 +46,9 @@ import { PlaceRow } from "../trip-form/PlaceRow.tsx";
  * given" when empty), then its date and times and how many positions a recorded trip has and how many the
  * distance left out (the kind of a trip is marked in the list, BR-28), then its note (an empty
  * block when there is none), at least as high as it is wide. While the trip is open its time, km and
- * positions grow as it records. Back at the left of the header, Edit at the right: the screen is
- * read only until Edit is pressed; then the name, From, To and Note are typed where they stand
+ * positions grow as it records. Back at the left of the header, "⋯" at the right, whose menu
+ * holds Edit and Export PDF (the PDF of a trip that ended, `TripExport`): the screen is read only
+ * until Edit is pressed; then the name, From, To and Note are typed where they stand
  * (`InlineText`), Back becomes Cancel ("x": what was typed is dropped) and Edit becomes Done
  * ("✓": what was typed is kept, all at once), and a red Delete trip (asked first) comes under
  * the note; the open trip has none: it is stopped on the home screen. While a trip added by hand is
@@ -95,6 +97,9 @@ export function TripDetail({
   const [deleteFailed, setDeleteFailed] = useState(false);
   // Read only until Edit is pressed.
   const [editing, setEditing] = useState(false);
+  // The menu of "⋯" at the top right (Edit, Export PDF), and its button, which it opens under.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const moreButton = useRef<HostInstance>(null);
   // What was typed while editing, kept by Done and dropped by Cancel.
   const [draft, setDraft] = useState<Partial<Record<keyof TripDetails, string>>>({});
   // Changed by Cancel, so the fields are drawn again with what is stored.
@@ -306,7 +311,7 @@ export function TripDetail({
         floatingHeaderHeight={HEADER_BUTTON}
         title={name}
         // A header as high as the home screen's, so the current widget stands where it stood there
-        // when it was tapped. Back at the left and the pill Edit at the right; while editing, Cancel
+        // when it was tapped. Back at the left and "⋯" (its menu) at the right; while editing, Cancel
         // ("x") at the left and Done ("✓", filled) at the right.
         titleSlot={
           <ScreenHeader
@@ -339,15 +344,38 @@ export function TripDetail({
                     testID: "trip-done",
                   }
                 : {
-                    text: t("header.edit"),
-                    label: t("header.edit"),
-                    onPress: () => setEditing(true),
-                    testID: "trip-edit",
+                    icon: "more",
+                    label: t("trip.more"),
+                    onPress: () => setMenuOpen(true),
+                    anchor: moreButton,
+                    testID: "trip-more",
                   }
             }
           />
         }
       >
+        {/* The menu of "⋯": Edit, and the PDF of a trip that ended. */}
+        <Menu
+          open={menuOpen}
+          anchor={moreButton}
+          onClose={() => setMenuOpen(false)}
+          items={[
+            {
+              label: t("header.edit"),
+              icon: "pencil",
+              onPress: () => setEditing(true),
+              testID: "trip-edit",
+            },
+            {
+              label: t("trip.export"),
+              icon: "document",
+              onPress: () => nav.push({ name: "export", id: trip.id }),
+              disabled: open,
+              testID: "trip-export",
+            },
+          ]}
+          testID="trip-menu"
+        />
         {/* The card of the trip, as on the home screen, with its name typed in place. */}
         <CurrentWidget
           trip={trip}

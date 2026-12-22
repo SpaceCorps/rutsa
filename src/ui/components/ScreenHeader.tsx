@@ -1,5 +1,6 @@
 import { Text, useTheme } from "@obop/ui-native";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import type { Ref } from "react";
+import { ActivityIndicator, Pressable, View, type HostInstance } from "react-native";
 import { HEADER_BUTTON } from "../look.ts";
 import { Icon, type IconName } from "./icons.tsx";
 
@@ -22,6 +23,8 @@ export type HeaderButton = (
   inactive?: boolean;
   /** Its action runs: a spinner in place of the symbol. */
   busy?: boolean;
+  /** The button itself, for a menu that opens under it (`Menu`). */
+  anchor?: Ref<HostInstance>;
   testID?: string;
 };
 
@@ -35,6 +38,7 @@ function CornerButton({ button }: { button: HeaderButton }) {
   const pill = button.text !== undefined;
   return (
     <Pressable
+      ref={button.anchor}
       accessibilityRole="button"
       accessibilityLabel={button.label}
       accessibilityState={{ disabled: off, busy: button.busy === true }}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { databaseProblem, type DatabaseProblem } from "../../core/open-db.ts";
 import type { TripRepository } from "../../core/repository.ts";
+import { dropAllPdfs } from "../../native/document.ts";
 import { databaseInfo, getStore } from "../../native/store.ts";
 
 /**
@@ -18,13 +19,16 @@ export type Loaded =
 
 /**
  * Opens the encrypted database. `retry` tries again after a failure (a failed open is not
- * remembered by `getStore`), also after the trips were erased.
+ * remembered by `getStore`), also after the trips were erased. Every try first deletes the PDFs
+ * an export left (the app was closed on its screen): a PDF is not encrypted, and none outlives
+ * the start of the app or an erase of the trips.
  */
 export function useStore(): Loaded & { retry: () => void } {
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
+    dropAllPdfs();
     setLoaded({ state: "loading" });
     Promise.all([getStore(), databaseInfo()]).then(
       ([store, info]) =>
