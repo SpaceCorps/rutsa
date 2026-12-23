@@ -114,9 +114,10 @@ function warningBanner(
  * The first screen, the tab Map (D4; a map since G2, docs/spec.md 15.4): the map over the whole
  * screen, with the phone's position and the route of the trip that records, following the phone
  * until the driver moves it with a finger (Show my location follows again). Over its top the one
- * warning of a recording that matters most (`warningOf`, from `useRecordPanel`) with its way on,
- * and the search bar, as wide as the switcher and centred over it (M3a); over its bottom, just
- * above the switcher, Show my location. The km of today and of this month are on Profile since M3a.
+ * warning of a recording that matters most (`warningOf`, from `useRecordPanel`) with its way on;
+ * over its bottom, just above the switcher, the search bar, as wide as the switcher and centred
+ * over it, and Show my location above it (M3a). The km of today and of this month are on Profile
+ * since M3a.
  * The trip being recorded and its buttons are in the switcher, the same on every tab
  * (`RecordPanel.tsx`).
  */
@@ -445,15 +446,16 @@ export function Home({
   const placesShown = useMemo(() => placeFeatures(places), [places]);
   const planShownOnMap = useMemo(() => planFeatures(plan), [plan]);
 
-  // What lies over the map: the banners from its top, Show my location and a card of the map from
-  // just above the switcher (the bottom inset of the tabs holds the switcher's room, `Routes.tsx`).
+  // What lies over the map: the banners from its top; the search bar just above the switcher, a
+  // card of the map and Show my location above it (the bottom inset of the tabs holds the
+  // switcher's room, `Routes.tsx`).
   const top = insets.top + theme.space[2];
-  // The middle of the map stays under the search bar.
-  const underBar = top + MAP_BUTTON + theme.space[2];
   // The attribution stays under all that lies over the top of the map, banners, the bar of the
   // route and the card that names a place included, as high as they were last drawn (issue #8).
-  const [barsHeight, setBarsHeight] = useState(MAP_BUTTON);
+  const [barsHeight, setBarsHeight] = useState(0);
   const overSwitcher = insets.bottom + theme.space[2];
+  // The middle of the map stays above the search bar.
+  const overSearch = overSwitcher + MAP_BUTTON + theme.space[2];
 
   return (
     <Screen
@@ -482,7 +484,7 @@ export function Home({
         opening={opening}
         route={routeShown}
         position={position}
-        inset={{ top: underBar, bottom: overSwitcher }}
+        inset={{ top, bottom: overSearch }}
         attributionTop={top + barsHeight + theme.space[2]}
         cameraRef={camera}
         onReady={() => setMapReady(true)}
@@ -536,10 +538,6 @@ export function Home({
             testID={`warning-${warning?.kind ?? ""}`}
           />
         ) : null}
-        {/* As wide as the switcher, centred over it (M3a), when the screen has the room. */}
-        <View style={{ alignSelf: "center", width: TAB_BAR_WIDTH, maxWidth: "100%" }}>
-          <SearchBar onOpen={search.show} />
-        </View>
         {planShown(plan) ? (
           <PlanBar
             text={planText(plan, places, planWords)}
@@ -576,35 +574,38 @@ export function Home({
         ) : null}
       </View>
 
-      {pickedCard === null ? null : (
-        <View
-          style={{
-            position: "absolute",
-            left: insets.left + theme.space[3],
-            right: insets.right + theme.space[3],
-            bottom: overSwitcher,
-          }}
-        >
-          {pickedCard}
-        </View>
-      )}
-
-      {/* Show my location rests while a card of the map stands where it is. */}
+      {/* From the bottom up, just above the switcher (M3a): the search bar, as wide as the
+          switcher and centred over it when the screen has the room; over it a card of the map, or
+          Show my location at the right, which rests while a card stands where it is. */}
       <View
+        pointerEvents="box-none"
         style={{
           position: "absolute",
-          right: insets.right + theme.space[3] + LOCATE_IN,
+          left: insets.left + theme.space[3],
+          right: insets.right + theme.space[3],
           bottom: overSwitcher,
-          display: pickedCard === null ? "flex" : "none",
+          gap: theme.space[2],
         }}
       >
-        <MapButton
-          icon="locate"
-          label={t("map.locate")}
-          active={follow === "follow" && position !== null}
-          onPress={locate}
-          testID="locate"
-        />
+        <View
+          style={{
+            alignSelf: "flex-end",
+            marginRight: LOCATE_IN,
+            display: pickedCard === null ? "flex" : "none",
+          }}
+        >
+          <MapButton
+            icon="locate"
+            label={t("map.locate")}
+            active={follow === "follow" && position !== null}
+            onPress={locate}
+            testID="locate"
+          />
+        </View>
+        {pickedCard}
+        <View style={{ alignSelf: "center", width: TAB_BAR_WIDTH, maxWidth: "100%" }}>
+          <SearchBar onOpen={search.show} />
+        </View>
       </View>
     </Screen>
   );

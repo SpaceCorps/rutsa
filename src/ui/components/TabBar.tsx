@@ -56,6 +56,7 @@ export function TabBar({
   bottom,
   header,
   onRoom,
+  fade = true,
 }: {
   /** The tab shown, marked; `null` on a screen over the tabs (a trip, Manual add), none marked. */
   tab: Tab | null;
@@ -66,6 +67,11 @@ export function TabBar({
   header: ReactNode;
   /** The room the tabs keep at their bottom for it, said each time its height changes. */
   onRoom?: (room: number) => void;
+  /**
+   * The ground that fades over content scrolling under it; off over the map (M3a), where nothing
+   * scrolls under it and its bands would show over the streets.
+   */
+  fade?: boolean;
 }) {
   const theme = useTheme();
   const tabs = (
@@ -112,7 +118,7 @@ export function TabBar({
         alignItems: "center",
       }}
     >
-      <Fade color={theme.c.bg} toward="top" />
+      {fade ? <Fade color={theme.c.bg} toward="top" /> : null}
       <View
         accessibilityRole="tablist"
         testID="tab-bar"
