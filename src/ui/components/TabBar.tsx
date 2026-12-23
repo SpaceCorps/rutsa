@@ -1,4 +1,4 @@
-import { Text, useTheme } from "@obop/ui-native";
+import { useTheme } from "@obop/ui-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { t, type MessageKey } from "../../i18n/index.ts";
@@ -15,8 +15,14 @@ const LIFT = 14;
 const PAD = 4;
 /** The width of a tab. */
 const TAB_WIDTH = 92;
-/** The width of the switcher: its tabs, its padding and its line. */
-const WIDTH = TABS.length * TAB_WIDTH + 2 * PAD + 2;
+/** The size of the symbol of a tab, the same for all three: the tabs have no words (M3a). */
+const TAB_ICON = 26;
+/**
+ * The width of the switcher: its tabs, its padding and its line. The search bar of the map is as
+ * wide (M3a).
+ */
+export const TAB_BAR_WIDTH = TABS.length * TAB_WIDTH + 2 * PAD + 2;
+const WIDTH = TAB_BAR_WIDTH;
 /** The thickness of its line (`TAB_BAR_LINE`). */
 const LINE = TAB_BAR_LINE;
 /**
@@ -33,15 +39,16 @@ export const TAB_BAR_ROOM = BAR + LIFT + 4;
 
 const TAB_LOOK: Readonly<Record<Tab, { icon: IconName; label: MessageKey }>> = {
   profile: { icon: "person", label: "tabs.profile" },
-  history: { icon: "clock", label: "tabs.history" },
+  history: { icon: "list", label: "tabs.history" },
   map: { icon: "map", label: "tabs.map" },
 };
 
 /**
  * The switcher at the bottom of the tabs, as in Telegram: a round-ended panel that lies over the
- * screen, with the record widget (`header`) over History, Map (the home screen) and Profile; the
- * tab shown is marked. It is at the bottom of every screen, the footer of the app: on a screen over
- * the tabs no tab is marked. A placeholder of its look: stage 2 makes it finer.
+ * screen, with the record widget (`header`) over History, Map (the home screen) and Profile, each
+ * a symbol without words (M3a; a screen reader still says its name); the tab shown is marked, white
+ * on a place of the screen's colour, the others grey. It is at the bottom of every screen, the
+ * footer of the app: on a screen over the tabs no tab is marked.
  */
 export function TabBar({
   tab,
@@ -66,8 +73,8 @@ export function TabBar({
       {TABS.map((name) => {
         const shown = name === tab;
         const look = TAB_LOOK[name];
-        // White when not shown; the tab shown is grey on a place of the screen's colour.
-        const ink = shown ? theme.c.textMuted : theme.c.text;
+        // The tab shown is white on a place of the screen's colour; the others are grey.
+        const ink = shown ? theme.c.text : theme.c.textSubtle;
         return (
           <Pressable
             key={name}
@@ -81,14 +88,10 @@ export function TabBar({
               borderRadius: (BAR - 2 * PAD) / 2,
               alignItems: "center",
               justifyContent: "center",
-              gap: 2,
               backgroundColor: shown ? theme.c.bg : "transparent",
             }}
           >
-            <Icon name={look.icon} color={ink} size={20} />
-            <Text variant="caption" color={ink}>
-              {t(look.label)}
-            </Text>
+            <Icon name={look.icon} color={ink} size={TAB_ICON} />
           </Pressable>
         );
       })}

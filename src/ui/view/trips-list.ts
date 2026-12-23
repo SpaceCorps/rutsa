@@ -1,12 +1,4 @@
-import {
-  byDay,
-  dayBefore,
-  dayKey,
-  formatClock,
-  formatDay,
-  formatKm,
-  formatShortDate,
-} from "../../core/present.ts";
+import { byDay, dayKey, formatClock, formatDay, formatKm } from "../../core/present.ts";
 import type { Trip } from "../../core/types.ts";
 import { tripTitle } from "./trip-label.ts";
 
@@ -79,63 +71,9 @@ export function tripLine(trip: Trip, locale: string, timeZone: string, words: Li
 }
 
 /**
- * A line of the recent trips of the home screen: the line of History, with the day in front of
- * the times, since the list has no headers of days. `Meeting` over `Today 08:30–09:15`; an untitled
- * trip `08:30–09:15` over `Yesterday`; a day before yesterday as `Nov 18`.
- */
-export function recentLine(
-  trip: Trip,
-  now: number,
-  locale: string,
-  timeZone: string,
-  words: ListWords & { yesterday: string },
-): TripLine {
-  const times = timesOf(trip, locale, timeZone);
-  const title = tripTitle(trip);
-  const day = dayKey(trip.startedAt, timeZone);
-  const today = dayKey(now, timeZone);
-  const dayText =
-    day === today
-      ? words.today
-      : day === dayBefore(today)
-        ? words.yesterday
-        : formatShortDate(trip.startedAt, locale, timeZone);
-  const subtitle = [
-    title === null ? dayText : `${dayText} ${times}`,
-    trip.source === "manual" ? words.manual : null,
-  ]
-    .filter((part) => part !== null)
-    .join(" · ");
-  return {
-    id: trip.id,
-    title: title ?? times,
-    subtitle,
-    km: formatKm(trip.distanceM ?? 0, locale),
-  };
-}
-
-/** The trips that ended, newest first. */
-export function endedNewestFirst(trips: readonly Trip[]): Trip[] {
-  return trips.filter((trip) => trip.state === "ended").sort((a, b) => b.startedAt - a.startedAt);
-}
-
-/**
- * The recent trips of the home screen: the trips that ended and started today or yesterday (by the
- * phone's day), newest first, all of them.
- */
-export function recentTrips(trips: readonly Trip[], now: number, timeZone: string): Trip[] {
-  const today = dayKey(now, timeZone);
-  const yesterday = dayBefore(today);
-  return endedNewestFirst(trips).filter((trip) => {
-    const day = dayKey(trip.startedAt, timeZone);
-    return day === today || day === yesterday;
-  });
-}
-
-/**
  * The list: the days of the trips that ended, newest first, the trips of a day newest first. Empty
- * when no trip has ended. The open trip is left out, so the km of today are those of Today on the
- * home screen.
+ * when no trip has ended. The open trip is left out, so the km of today are those of Today on
+ * Profile.
  */
 export function tripSections(
   trips: readonly Trip[],

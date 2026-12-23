@@ -194,7 +194,7 @@ export function Routes({
             ) : null}
             {opened.has("profile") ? (
               <View style={{ flex: 1, display: tab === "profile" ? "flex" : "none" }}>
-                <Profile />
+                <Profile store={store} />
               </View>
             ) : null}
           </View>

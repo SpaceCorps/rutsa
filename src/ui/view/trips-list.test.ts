@@ -1,13 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { Trip } from "../../core/types.ts";
-import {
-  endedNewestFirst,
-  recentLine,
-  recentTrips,
-  tripLine,
-  tripSections,
-  type ListWords,
-} from "./trips-list.ts";
+import { tripLine, tripSections, type ListWords } from "./trips-list.ts";
 
 const STOCKHOLM = "Europe/Stockholm";
 const at = (iso: string) => Date.parse(iso);
@@ -170,80 +163,5 @@ describe("the sections of the list", () => {
     const sections = tripSections([trip("2026-11-17T23:30:00Z")], NOW, "en", STOCKHOLM, WORDS);
     expect(sections[0]?.key).toBe("2026-11-18");
     expect(sections[0]?.header.startsWith("Today")).toBe(true);
-  });
-});
-
-describe("the recent trips of the home screen", () => {
-  const RECENT = { ...WORDS, yesterday: "Yesterday" };
-
-  test("a name over the day and the times", () => {
-    const line = recentLine(
-      trip("2026-11-18T07:30:00Z", { name: "Meeting" }),
-      NOW,
-      "en",
-      STOCKHOLM,
-      RECENT,
-    );
-    expect(line).toEqual({
-      id: line.id,
-      title: "Meeting",
-      subtitle: "Today 08:30–09:15",
-      km: "12.4 km",
-    });
-  });
-
-  test("an untitled trip: the times over the day; Yesterday, then the date", () => {
-    expect(recentLine(trip("2026-11-17T07:30:00Z"), NOW, "en", STOCKHOLM, RECENT)).toMatchObject({
-      title: "08:30–09:15",
-      subtitle: "Yesterday",
-    });
-    expect(recentLine(trip("2026-11-12T07:30:00Z"), NOW, "en", STOCKHOLM, RECENT)).toMatchObject({
-      subtitle: "Nov 12",
-    });
-  });
-
-  test("a trip added by hand is marked", () => {
-    const line = recentLine(
-      trip("2026-11-18T07:30:00Z", { source: "manual", from: "Office", to: "Client" }),
-      NOW,
-      "en",
-      STOCKHOLM,
-      RECENT,
-    );
-    expect(line).toMatchObject({
-      title: "Office → Client",
-      subtitle: "Today 08:30–09:15 · Added by hand",
-    });
-  });
-
-  test("only the trips that ended, newest first", () => {
-    const older = trip("2026-11-17T07:30:00Z");
-    const newer = trip("2026-11-18T07:30:00Z");
-    const open = trip("2026-11-18T09:30:00Z", {
-      state: "recording",
-      endedAt: null,
-      distanceM: null,
-    });
-    expect(endedNewestFirst([older, open, newer]).map((x) => x.id)).toEqual([newer.id, older.id]);
-  });
-
-  test("all the trips of today and yesterday by the phone's day, newest first, none older", () => {
-    // 00:30 in Stockholm on the 18th is still the 17th in UTC: it is today.
-    const justAfterMidnight = trip("2026-11-17T23:30:00Z");
-    const yesterdayMorning = trip("2026-11-17T07:30:00Z");
-    // 23:30 in Stockholm on the 16th: the day before yesterday.
-    const dayBefore = trip("2026-11-16T22:30:00Z");
-    const open = trip("2026-11-18T09:30:00Z", { state: "recording", endedAt: null });
-    const many = Array.from({ length: 8 }, (_, i) => trip(`2026-11-18T0${i}:05:00Z`));
-    const ids = recentTrips(
-      [dayBefore, yesterdayMorning, open, justAfterMidnight, ...many],
-      NOW,
-      STOCKHOLM,
-    ).map((x) => x.id);
-    expect(ids).toEqual([
-      ...many.map((x) => x.id).reverse(),
-      justAfterMidnight.id,
-      yesterdayMorning.id,
-    ]);
   });
 });

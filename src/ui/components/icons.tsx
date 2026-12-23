@@ -13,7 +13,7 @@ export type IconName =
   | "plus"
   | "trash"
   | "person"
-  | "clock"
+  | "list"
   | "map"
   | "locate"
   | "pause"
@@ -218,38 +218,30 @@ export function Icon({ name, color, size = 22 }: { name: IconName; color: string
           />
         </View>
       );
-    case "clock":
+    case "list":
+      // Three rows, each a dot and a line, as a list of iOS.
       return (
-        <View style={box}>
-          <View
-            style={{
-              position: "absolute",
-              width: 20 * unit,
-              height: 20 * unit,
-              borderRadius: 10 * unit,
-              borderWidth: 2,
-              borderColor: color,
-            }}
-          />
-          <View
-            style={{
-              position: "absolute",
-              width: 2,
-              height: 6 * unit,
-              top: 5 * unit,
-              backgroundColor: color,
-            }}
-          />
-          <View
-            style={{
-              position: "absolute",
-              width: 5 * unit,
-              height: 2,
-              top: 10 * unit,
-              left: 11 * unit,
-              backgroundColor: color,
-            }}
-          />
+        <View style={[box, { gap: 4.5 * unit }]}>
+          {[0, 1, 2].map((row) => (
+            <View key={row} style={{ flexDirection: "row", alignItems: "center", gap: 3.5 * unit }}>
+              <View
+                style={{
+                  width: 3.5 * unit,
+                  height: 3.5 * unit,
+                  borderRadius: 1.75 * unit,
+                  backgroundColor: color,
+                }}
+              />
+              <View
+                style={{
+                  width: 13 * unit,
+                  height: STROKE,
+                  borderRadius: STROKE / 2,
+                  backgroundColor: color,
+                }}
+              />
+            </View>
+          ))}
         </View>
       );
     case "map":
@@ -258,13 +250,14 @@ export function Icon({ name, color, size = 22 }: { name: IconName; color: string
         <View style={box}>
           <View
             style={{
+              // As tall as the other symbols of the tabs (M3a): from its round top to its point.
               position: "absolute",
-              top: 2 * unit,
-              width: 14 * unit,
-              height: 14 * unit,
-              borderTopLeftRadius: 7 * unit,
-              borderTopRightRadius: 7 * unit,
-              borderBottomLeftRadius: 7 * unit,
+              top: 1.4 * unit,
+              width: 16 * unit,
+              height: 16 * unit,
+              borderTopLeftRadius: 8 * unit,
+              borderTopRightRadius: 8 * unit,
+              borderBottomLeftRadius: 8 * unit,
               borderWidth: 2,
               borderColor: color,
               transform: [{ rotate: "45deg" }],
@@ -273,10 +266,10 @@ export function Icon({ name, color, size = 22 }: { name: IconName; color: string
           <View
             style={{
               position: "absolute",
-              top: 7 * unit,
-              width: 4 * unit,
-              height: 4 * unit,
-              borderRadius: 2 * unit,
+              top: 7.1 * unit,
+              width: 4.5 * unit,
+              height: 4.5 * unit,
+              borderRadius: 2.25 * unit,
               backgroundColor: color,
             }}
           />

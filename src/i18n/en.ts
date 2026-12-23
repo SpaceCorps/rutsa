@@ -82,10 +82,6 @@ export const en = {
   "route.start": "Start",
   "route.end": "End",
   "map.locate": "Show my location",
-  "map.sheet.open": "Shows the trips of today and yesterday",
-  "map.sheet.fold": "Hides the trips of today and yesterday",
-  "home.recent": "Recent trips",
-  "home.history": "Show more",
   "home.user": "User",
 
   "header.edit": "Edit",
