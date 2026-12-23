@@ -79,6 +79,10 @@ describe("the switcher", () => {
     // On the tabs it stays, the keyboard up for the name in the switcher.
     expect(switcherShown({ name: "home" }, true, true)).toBe(true);
   });
+
+  test("the PDF of a trip has the whole screen", () => {
+    expect(switcherShown({ name: "export", id: "t1" }, false, false)).toBe(false);
+  });
 });
 
 describe("without location", () => {

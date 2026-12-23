@@ -19,7 +19,11 @@ export type IconName =
   | "pause"
   | "stop"
   | "restart"
-  | "forward";
+  | "forward"
+  | "more"
+  | "share"
+  | "pencil"
+  | "document";
 
 const STROKE = 2.5;
 
@@ -335,6 +339,123 @@ export function Icon({ name, color, size = 22 }: { name: IconName; color: string
           <View
             style={{ width: 11 * unit, height: 11 * unit, borderRadius: 2, backgroundColor: color }}
           />
+        </View>
+      );
+    case "more":
+      // Three dots in a row, as the menu of iOS.
+      return (
+        <View style={[box, { flexDirection: "row", gap: 3 * unit }]}>
+          {[0, 1, 2].map((dot) => (
+            <View
+              key={dot}
+              style={{
+                width: 4 * unit,
+                height: 4 * unit,
+                borderRadius: 2 * unit,
+                backgroundColor: color,
+              }}
+            />
+          ))}
+        </View>
+      );
+    case "share":
+      // A tray open at its top with an arrow going up out of it, as Share of iOS.
+      return (
+        <View style={box}>
+          <View
+            style={{
+              position: "absolute",
+              bottom: 1 * unit,
+              width: 15 * unit,
+              height: 10 * unit,
+              borderWidth: 2,
+              borderTopWidth: 0,
+              borderColor: color,
+              borderBottomLeftRadius: 3 * unit,
+              borderBottomRightRadius: 3 * unit,
+            }}
+          />
+          <View
+            style={{
+              position: "absolute",
+              top: 1 * unit,
+              width: 2,
+              height: 13 * unit,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: "absolute",
+              top: 1.5 * unit,
+              width: 7 * unit,
+              height: 7 * unit,
+              borderLeftWidth: 2,
+              borderTopWidth: 2,
+              borderColor: color,
+              transform: [{ rotate: "45deg" }],
+            }}
+          />
+        </View>
+      );
+    case "pencil":
+      // A pencil lying from the lower left to the upper right, and the line it draws.
+      return (
+        <View style={box}>
+          <View
+            style={{
+              position: "absolute",
+              top: 1 * unit,
+              width: 6 * unit,
+              height: 17 * unit,
+              borderWidth: 2,
+              borderColor: color,
+              borderBottomLeftRadius: 3 * unit,
+              borderBottomRightRadius: 3 * unit,
+              transform: [{ rotate: "45deg" }],
+            }}
+          />
+          <View
+            style={{
+              position: "absolute",
+              bottom: 1 * unit,
+              right: 1 * unit,
+              width: 8 * unit,
+              height: 2,
+              backgroundColor: color,
+            }}
+          />
+        </View>
+      );
+    case "document":
+      // A page with three lines of text on it.
+      return (
+        <View style={box}>
+          <View
+            style={{
+              width: 14 * unit,
+              height: 18 * unit,
+              borderWidth: 2,
+              borderColor: color,
+              borderRadius: 3 * unit,
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 2 * unit,
+            }}
+          >
+            {[6, 6, 4].map((length, i) => (
+              <View
+                key={i}
+                style={{
+                  width: length * unit,
+                  height: 2,
+                  alignSelf: "flex-start",
+                  marginLeft: 2 * unit,
+                  backgroundColor: color,
+                }}
+              />
+            ))}
+          </View>
         </View>
       );
     case "restart":

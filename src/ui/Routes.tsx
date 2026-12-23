@@ -14,6 +14,7 @@ import { Home } from "./screens/Home.tsx";
 import { Permissions as PermissionsScreen } from "./screens/Permissions.tsx";
 import { Profile as ProfileScreen } from "./screens/Profile.tsx";
 import { TripDetail as TripDetailScreen } from "./screens/TripDetail.tsx";
+import { TripExport as TripExportScreen } from "./screens/TripExport.tsx";
 import { TripRoute as TripRouteScreen } from "./screens/TripRoute.tsx";
 import { Trips as TripsScreen } from "./screens/Trips.tsx";
 import {
@@ -33,6 +34,7 @@ const AddTrip = memo(AddTripScreen);
 const Permissions = memo(PermissionsScreen);
 const Profile = memo(ProfileScreen);
 const TripDetail = memo(TripDetailScreen);
+const TripExport = memo(TripExportScreen);
 const TripRoute = memo(TripRouteScreen);
 const Trips = memo(TripsScreen);
 
@@ -44,8 +46,8 @@ const closedProblems = new Set<Problem>();
  * The screens, once the trips could be opened: the three tabs of the switcher at the bottom
  * (History, Map in the middle, the home screen, D4, and Profile), the switcher holding the
  * record widget, where a trip is recorded, on all three (`useRecordPanel`), a small stack
- * (`ui/view/router.ts`) of the screens pushed over them without the switcher (a trip, Manual add, the
- * permissions), the back button of Android, the check of a recording (C5), which runs here
+ * (`ui/view/router.ts`) of the screens pushed over them without the switcher (a trip, its PDF, Manual
+ * add, the permissions), the back button of Android, the check of a recording (C5), which runs here
  * whatever screen is open, and the status banner above every screen but the one of the
  * permissions, which says the same in full. While a trip is open the home screen says what keeps
  * it from recording (with its way on), so the banner keeps only the notifications.
@@ -141,6 +143,9 @@ export function Routes({
       break;
     case "route":
       screen = <TripRoute store={store} nav={nav} id={route.id} />;
+      break;
+    case "export":
+      screen = <TripExport store={store} nav={nav} id={route.id} />;
       break;
     case "add":
       screen = <AddTrip store={store} nav={nav} />;

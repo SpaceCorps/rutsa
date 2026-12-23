@@ -122,6 +122,25 @@ export const en = {
   "trip.delete.message": "It is deleted from this phone for good.",
   "trip.delete.failed": "The trip could not be deleted. Try again.",
   "trip.notfound": "This trip is not on this phone any more.",
+  "trip.more": "More",
+  "trip.export": "Export PDF",
+
+  "export.title": "PDF of the trip",
+  "export.making": "Making the PDF…",
+  "export.failed": "The PDF could not be made. Try again.",
+  "export.share": "Share",
+  "export.share.failed": "The PDF could not be shared. Try again.",
+
+  "doc.kind": "Trip report",
+  "doc.distance": "Distance",
+  "doc.duration": "Duration",
+  "doc.source": "Source",
+  "doc.recorded": "Recorded by the phone",
+  "doc.manual": "Added by hand",
+  "doc.made": "Made with Rutsa on {date} at {time}.",
+  "doc.measured.recorded":
+    "The distance is measured along the positions the phone recorded, without the pauses.",
+  "doc.measured.manual": "The distance is the length of the route marked on the map.",
 
   "manual.title": "Manual add",
   "manual.new": "New",
@@ -207,7 +226,7 @@ export const en = {
   "notice.body.trips":
     "Rutsa keeps your trips, their routes and your places encrypted and does not send them anywhere. It has no account and no server of its own.",
   "notice.body.tiles":
-    "The map loads its tiles from OpenFreeMap. Their server sees your IP address and the areas the map shows. While the map follows a recording, or shows the route of a trip, those areas lie along the trip, so the server can tell roughly where it went.",
+    "The map loads its tiles from OpenFreeMap. Their server sees your IP address and the areas the map shows. While the map follows a recording, or shows the route of a trip on its screen or in its PDF, those areas lie along the trip, so the server can tell roughly where it went.",
   "notice.body.search":
     "A search on the map sends what you type, the middle of the map to about 1 km and the language to Photon, the search service of komoot. A pin you drop with a long press sends its point there, for its address.",
   "notice.body.rest": "Nothing else leaves the phone.",
