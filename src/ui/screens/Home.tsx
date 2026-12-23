@@ -66,6 +66,8 @@ const PLAN_ROOM = { top: 80, right: 40, bottom: 40, left: 40 };
 
 /** How much further from the right edge Show my location stands than the cards over the map, in dp. */
 const LOCATE_IN = 6;
+/** Show my location, larger than the other round buttons over a map (M3a), in dp. */
+const LOCATE_SIZE = 52;
 
 // Read once in this start of the app: the note comes back only with another replaced file.
 let restoredNoteRead = false;
@@ -114,10 +116,9 @@ function warningBanner(
  * The first screen, the tab Map (D4; a map since G2, docs/spec.md 15.4): the map over the whole
  * screen, with the phone's position and the route of the trip that records, following the phone
  * until the driver moves it with a finger (Show my location follows again). Over its top the one
- * warning of a recording that matters most (`warningOf`, from `useRecordPanel`) with its way on;
- * over its bottom, just above the switcher, the search bar, as wide as the switcher and centred
- * over it, and Show my location above it (M3a). The km of today and of this month are on Profile
- * since M3a.
+ * warning of a recording that matters most (`warningOf`, from `useRecordPanel`) with its way on,
+ * and the search bar, as wide as the switcher and centred (M3a); over its bottom, above the
+ * switcher, Show my location. The km of today and of this month are on Profile since M3a.
  * The trip being recorded and its buttons are in the switcher, the same on every tab
  * (`RecordPanel.tsx`).
  */
@@ -446,16 +447,16 @@ export function Home({
   const placesShown = useMemo(() => placeFeatures(places), [places]);
   const planShownOnMap = useMemo(() => planFeatures(plan), [plan]);
 
-  // What lies over the map: the banners from its top; the search bar just above the switcher, a
-  // card of the map and Show my location above it (the bottom inset of the tabs holds the
-  // switcher's room, `Routes.tsx`).
+  // What lies over the map: the banners and the search bar from its top, a card of the map and Show
+  // my location from above the switcher (the bottom inset of the tabs holds the switcher's room,
+  // `Routes.tsx`).
   const top = insets.top + theme.space[2];
+  // The middle of the map stays under the search bar.
+  const underBar = top + MAP_BUTTON + theme.space[2];
   // The attribution stays under all that lies over the top of the map, banners, the bar of the
   // route and the card that names a place included, as high as they were last drawn (issue #8).
-  const [barsHeight, setBarsHeight] = useState(0);
-  const overSwitcher = insets.bottom + theme.space[2];
-  // The middle of the map stays above the search bar.
-  const overSearch = overSwitcher + MAP_BUTTON + theme.space[2];
+  const [barsHeight, setBarsHeight] = useState(MAP_BUTTON);
+  const overSwitcher = insets.bottom + theme.space[4];
 
   return (
     <Screen
@@ -484,7 +485,7 @@ export function Home({
         opening={opening}
         route={routeShown}
         position={position}
-        inset={{ top, bottom: overSearch }}
+        inset={{ top: underBar, bottom: overSwitcher }}
         attributionTop={top + barsHeight + theme.space[2]}
         cameraRef={camera}
         onReady={() => setMapReady(true)}
@@ -538,6 +539,10 @@ export function Home({
             testID={`warning-${warning?.kind ?? ""}`}
           />
         ) : null}
+        {/* As wide as the switcher, centred (M3a), when the screen has the room. */}
+        <View style={{ alignSelf: "center", width: TAB_BAR_WIDTH, maxWidth: "100%" }}>
+          <SearchBar onOpen={search.show} />
+        </View>
         {planShown(plan) ? (
           <PlanBar
             text={planText(plan, places, planWords)}
@@ -574,9 +579,8 @@ export function Home({
         ) : null}
       </View>
 
-      {/* From the bottom up, just above the switcher (M3a): the search bar, as wide as the
-          switcher and centred over it when the screen has the room; over it a card of the map, or
-          Show my location at the right, which rests while a card stands where it is. */}
+      {/* Above the switcher: a card of the map, or Show my location at the right, larger than
+          the other round buttons (M3a), which rests while a card stands where it is. */}
       <View
         pointerEvents="box-none"
         style={{
@@ -599,13 +603,11 @@ export function Home({
             label={t("map.locate")}
             active={follow === "follow" && position !== null}
             onPress={locate}
+            size={LOCATE_SIZE}
             testID="locate"
           />
         </View>
         {pickedCard}
-        <View style={{ alignSelf: "center", width: TAB_BAR_WIDTH, maxWidth: "100%" }}>
-          <SearchBar onOpen={search.show} />
-        </View>
       </View>
     </Screen>
   );
