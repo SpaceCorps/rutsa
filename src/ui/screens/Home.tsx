@@ -4,7 +4,7 @@ import { Alert, View } from "react-native";
 import { addressLine } from "../../core/geocode.ts";
 import { PlaceNameInvalid, PlaceNameTaken, type Place } from "../../core/places.ts";
 import { deletePlace, savePlace } from "../../native/actions.ts";
-import { MapBubble } from "../components/MapBubble.tsx";
+import { MapCallout, type CalloutAction } from "../components/MapCallout.tsx";
 import { PickedCard } from "../components/PickedCard.tsx";
 import { PlaceNamer } from "../components/PlaceNamer.tsx";
 import { PlanBar } from "../components/PlanBar.tsx";
@@ -55,6 +55,7 @@ import {
   type Follow,
 } from "../view/map-camera.ts";
 import { lastPosition, routeEnds, routeLines, type LngLat } from "../view/map-route.ts";
+import { viewFeed } from "../view/map-screen.ts";
 import type { Warning } from "../view/recording-view.ts";
 import type { Nav } from "../view/router.ts";
 
@@ -253,28 +254,69 @@ export function Home({
     ]);
   };
 
-  // On the map, at the place: the pin, with the name of a saved place over it. Its buttons are in
-  // a card over the bottom of the map (`PickedCard`): MapLibre gives no tap to what it draws at a
-  // place on Android.
-  const annotation =
-    picked === null || picked.kind === "stop"
-      ? null
-      : picked.kind === "pin"
-        ? { id: "pin", at: picked.at, content: <MapBubble testID="pin" /> }
-        : {
-            id: `place-${picked.place.id}`,
-            at: [picked.place.lon, picked.place.lat] as LngLat,
-            content: <MapBubble title={picked.place.name} testID="place" />,
-          };
+  // What lies over the map: the banners and the search bar from its top, a card of the map and Show
+  // my location from above the switcher (the bottom inset of the tabs holds the switcher's room,
+  // `Routes.tsx`).
+  const top = insets.top + theme.space[2];
+  // The middle of the map stays under the search bar.
+  const underBar = top + MAP_BUTTON + theme.space[2];
+  const overSwitcher = insets.bottom + theme.space[4];
+  // The space the map keeps at its edges, for its camera and for what stands on a place of it.
+  const mapInset = { top: underBar, bottom: overSwitcher };
+
+  // Where the camera stands, for the card on a picked place (M3b): it follows the map without
+  // drawing this screen again.
+  const [mapView] = useState(viewFeed);
   // From here and To here, on a dropped pin and on a saved place alike.
-  const ends = (
-    choose: (end: PlanEnd) => void,
-  ): { label: string; onPress: () => void; testID: string }[] => [
+  const ends = (choose: (end: PlanEnd) => void): CalloutAction[] => [
     { label: t("place.from"), onPress: () => choose("from"), testID: "pick-from" },
     { label: t("place.to"), onPress: () => choose("to"), testID: "pick-to" },
   ];
+  // A dropped pin, a search result or a saved place (M3b): the pin on the place and its card over
+  // it, on the map, following it; the pin alone while its name is typed; a saved place's card over
+  // its own dot.
+  const callout =
+    picked === null || picked.kind === "stop" ? null : picked.kind === "pin" ? (
+      <MapCallout
+        at={picked.at}
+        view={mapView}
+        inset={mapInset}
+        title={picked.found?.name ?? t("place.pin")}
+        subtitle={pinSubtitle}
+        actions={[
+          ...ends((end) => pickEnd(end, picked.at, found?.name)),
+          {
+            label: t("place.save"),
+            // A search result's name is offered; a pin is named by the driver.
+            onPress: () => setNaming({ at: picked.at, initial: picked.found?.name ?? "" }),
+            testID: "pin-save",
+          },
+        ]}
+        bare={naming !== null}
+        testID="picked-pin"
+      />
+    ) : (
+      <MapCallout
+        at={[picked.place.lon, picked.place.lat]}
+        view={mapView}
+        inset={mapInset}
+        title={picked.place.name}
+        pin={false}
+        actions={[
+          ...ends((end) => pickEnd(end, [picked.place.lon, picked.place.lat])),
+          {
+            label: t("place.delete"),
+            onPress: () => confirmDelete(picked.place),
+            danger: true,
+            testID: "place-delete",
+          },
+        ]}
+        testID="picked-place"
+      />
+    );
+  // A point of a marked route: its card over the bottom of the map, with Remove.
   const pickedCard =
-    picked === null || naming !== null ? null : picked.kind === "stop" ? (
+    picked?.kind !== "stop" || naming !== null ? null : (
       <PickedCard
         title={stopTitle(plan, picked.stop, places, planWords)}
         rows={[
@@ -290,39 +332,6 @@ export function Home({
           ],
         ]}
         testID="picked-stop"
-      />
-    ) : picked.kind === "pin" ? (
-      <PickedCard
-        title={picked.found?.name ?? t("place.pin")}
-        subtitle={pinSubtitle}
-        rows={[
-          ends((end) => pickEnd(end, picked.at, found?.name)),
-          [
-            {
-              label: t("place.save"),
-              // A search result's name is offered; a pin is named by the driver.
-              onPress: () => setNaming({ at: picked.at, initial: picked.found?.name ?? "" }),
-              testID: "pin-save",
-            },
-          ],
-        ]}
-        testID="picked-pin"
-      />
-    ) : (
-      <PickedCard
-        title={picked.place.name}
-        rows={[
-          ends((end) => pickEnd(end, [picked.place.lon, picked.place.lat])),
-          [
-            {
-              label: t("place.delete"),
-              onPress: () => confirmDelete(picked.place),
-              danger: true,
-              testID: "place-delete",
-            },
-          ],
-        ]}
-        testID="picked-place"
       />
     );
 
@@ -447,16 +456,9 @@ export function Home({
   const placesShown = useMemo(() => placeFeatures(places), [places]);
   const planShownOnMap = useMemo(() => planFeatures(plan), [plan]);
 
-  // What lies over the map: the banners and the search bar from its top, a card of the map and Show
-  // my location from above the switcher (the bottom inset of the tabs holds the switcher's room,
-  // `Routes.tsx`).
-  const top = insets.top + theme.space[2];
-  // The middle of the map stays under the search bar.
-  const underBar = top + MAP_BUTTON + theme.space[2];
   // The attribution stays under all that lies over the top of the map, banners, the bar of the
   // route and the card that names a place included, as high as they were last drawn (issue #8).
   const [barsHeight, setBarsHeight] = useState(MAP_BUTTON);
-  const overSwitcher = insets.bottom + theme.space[4];
 
   return (
     <Screen
@@ -485,17 +487,17 @@ export function Home({
         opening={opening}
         route={routeShown}
         position={position}
-        inset={{ top: underBar, bottom: overSwitcher }}
+        inset={mapInset}
         attributionTop={top + barsHeight + theme.space[2]}
         cameraRef={camera}
         onReady={() => setMapReady(true)}
         onUserMove={() => setFollow(followAfter({ type: "gesture" }))}
         onCameraChange={search.onCameraChange}
+        onViewChange={(view) => mapView.set(view)}
         places={placesShown}
         plan={planShownOnMap}
         planDim={Boolean(active)}
         onStopPress={(stop) => pickOnMap({ kind: "stop", stop })}
-        annotation={annotation}
         onLongPress={(at) => pickOnMap({ kind: "pin", at })}
         onPress={closePicked}
         onPlacePress={(id) => {
@@ -504,6 +506,9 @@ export function Home({
         }}
         testID="map"
       />
+
+      {/* Over the map and under all that lies over its edges: the picked place and its card. */}
+      {callout}
 
       <View
         pointerEvents="box-none"

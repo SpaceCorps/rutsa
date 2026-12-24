@@ -1,9 +1,10 @@
 import { Text, useTheme } from "@obop/ui-native";
-import { View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, View } from "react-native";
 import { MAP_PLACE, MAP_RING, SHADOW } from "../look.ts";
 
 /** The width of the pin, in dp: its round head; its point lies under the head's middle. */
-const PIN = 28;
+export const PIN = 28;
 
 /** The dark ring round the pin and the dark dot in its head, in dp. */
 const PIN_RING = 3;
@@ -13,16 +14,28 @@ const PIN_DOT = 9;
  * The height of the pin from the top of its head to its point: the head is a square with three
  * corners rounded to a circle, turned by 45 degrees so its fourth corner points down.
  */
-const PIN_HEIGHT = Math.ceil(PIN / 2 + (PIN * Math.SQRT2) / 2);
+export const PIN_HEIGHT = Math.ceil(PIN / 2 + (PIN * Math.SQRT2) / 2);
+
+/** How far a dropped pin falls onto the map, in dp. */
+const DROP = 24;
 
 /**
  * The pin: a drop in the purple of the app with a dark ring and a dark dot in its head (M3b), as maps
- * mark a place, its point on the place. It does not fall onto the map: on Android MapLibre draws what
- * stands at a place once and moves it no more, so an animation inside it never plays.
+ * mark a place, its point on the place. `drop`: it falls onto the map and settles with a small
+ * bounce, as a pin a long press drops; only over the map (`MapCallout`), since on Android MapLibre
+ * draws what stands at a place once, and an animation inside it never plays.
  */
-function Pin() {
+export function Pin({ drop = false }: { drop?: boolean }) {
+  const fall = useRef(new Animated.Value(drop ? -DROP : 0)).current;
+  useEffect(() => {
+    if (!drop) return;
+    Animated.spring(fall, { toValue: 0, useNativeDriver: true, speed: 14, bounciness: 10 }).start();
+  }, [drop, fall]);
   return (
-    <View style={{ width: PIN, height: PIN_HEIGHT }} testID="pin-head">
+    <Animated.View
+      style={{ width: PIN, height: PIN_HEIGHT, transform: [{ translateY: fall }] }}
+      testID="pin-head"
+    >
       <View
         style={{
           position: "absolute",
@@ -54,16 +67,15 @@ function Pin() {
           }}
         />
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
 /**
- * What stands over a place of the map (G4): words in a bubble (the name of a saved place, or which
- * end of a route and when) and under it a pin whose point is the place; a dropped pin alone has no
- * bubble. Drawn by the map at the place (`RutsaMap`'s `annotation`); a tap
- * on the map elsewhere closes it. It holds no buttons: on Android MapLibre keeps the taps of what it
- * draws at a place, so the screens put the buttons in a card (`PickedCard`).
+ * Words over a place of the map, drawn by the map at the place (`RutsaMap`'s `annotation`): which
+ * end of a route and when (G4), over the end's dot, or over a pin. It holds no buttons: on Android
+ * MapLibre keeps the taps of what it draws at a place. A place picked on the home map, with its
+ * buttons, is a view over the map instead (`MapCallout`, M3b).
  */
 export function MapBubble({
   title,

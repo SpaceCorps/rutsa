@@ -15,6 +15,7 @@ import type { View } from "../../view/map-camera.ts";
 import type { End, PlaceFeatures } from "../../view/map-places.ts";
 import { placeUnder, stopOf, type PlanFeatures, type StopRef } from "../../view/map-plan.ts";
 import type { LngLat, RouteEnds, RouteLines } from "../../view/map-route.ts";
+import type { MapView } from "../../view/map-screen.ts";
 import { MAP_FONTS, mapStyle } from "../../view/map-style.ts";
 
 /**
@@ -133,6 +134,7 @@ export function RutsaMap({
   onReady,
   onUserMove,
   onCameraChange,
+  onViewChange,
   onLongPress,
   onPress,
   onPlacePress,
@@ -188,6 +190,11 @@ export function RutsaMap({
   onUserMove?: () => void;
   /** The map came to rest, where its middle is (G5: a search looks near it). */
   onCameraChange?: (center: LngLat) => void;
+  /**
+   * Where the camera stands, each time it moves and when it comes to rest (M3b): what stands over a
+   * place of the map follows it (`view/map-screen.ts`).
+   */
+  onViewChange?: (view: MapView) => void;
   /** A long press on the map, where (G4). */
   onLongPress?: (at: LngLat) => void;
   /**
@@ -228,9 +235,14 @@ export function RutsaMap({
       onRegionWillChange={(event) => {
         if (event.nativeEvent.userInteraction) onUserMove?.();
       }}
+      onRegionIsChanging={(event) => {
+        const { center, zoom, bearing } = event.nativeEvent;
+        onViewChange?.({ center: [center[0], center[1]], zoom, bearing });
+      }}
       onRegionDidChange={(event) => {
-        const [lon, lat] = event.nativeEvent.center;
-        onCameraChange?.([lon, lat]);
+        const { center, zoom, bearing } = event.nativeEvent;
+        onCameraChange?.([center[0], center[1]]);
+        onViewChange?.({ center: [center[0], center[1]], zoom, bearing });
       }}
       onLongPress={(event) => {
         const [lon, lat] = event.nativeEvent.lngLat;

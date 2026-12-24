@@ -1,5 +1,6 @@
 import type { LayerSpecification, StyleSpecification } from "@maplibre/maplibre-gl-style-spec";
 import type { LngLat } from "./map-route.ts";
+import { WORLD, worldPoint as project } from "./map-screen.ts";
 import { mapStyle, type MapPalette } from "./map-style.ts";
 
 /**
@@ -17,9 +18,6 @@ export const PICTURE = { width: 600, height: 280, padding: 40 } as const;
 
 /** How close the camera comes at most: a car that did not move, or a few streets. */
 export const PICTURE_MAX_ZOOM = 16;
-
-/** The size of the world at zoom 0 in MapLibre, in dp. */
-const WORLD = 512;
 
 /**
  * The colours of the route over the map, from `ui/look.ts`: the route's own colour, and the ring
@@ -47,12 +45,6 @@ export interface PictureRoute {
 export interface PictureCamera {
   center: LngLat;
   zoom: number;
-}
-
-/** A place on MapLibre's square world, 0 to 1 from the west and from the north (Web Mercator). */
-function project([lon, lat]: LngLat): readonly [number, number] {
-  const sin = Math.sin((lat * Math.PI) / 180);
-  return [(lon + 180) / 360, 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)];
 }
 
 function unproject([x, y]: readonly [number, number]): LngLat {

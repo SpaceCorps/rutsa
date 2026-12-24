@@ -182,6 +182,16 @@ describe("Rutsa's map", () => {
     expect(centers).toEqual([[18.07, 59.33]]);
   });
 
+  test("says where the camera stands while it moves and when it comes to rest (M3b)", () => {
+    const views: unknown[] = [];
+    const { map } = draw({ onViewChange: (view) => views.push(view) });
+    const event = { nativeEvent: { center: [18.07, 59.33], zoom: 14, bearing: 30, pitch: 0 } };
+    (map.onRegionIsChanging as (e: unknown) => void)(event);
+    (map.onRegionDidChange as (e: unknown) => void)(event);
+    const view = { center: [18.07, 59.33], zoom: 14, bearing: 30 };
+    expect(views).toEqual([view, view]);
+  });
+
   test("is named for TalkBack and VoiceOver, and passes its test id on", () => {
     expect(draw().map.accessibilityLabel).toBe(t("map.label"));
     expect(draw({ testID: "map" }).map.testID).toBe("map");
