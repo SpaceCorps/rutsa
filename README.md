@@ -1,8 +1,13 @@
-# Rutsa
+# Rutsa: private mileage log app for Android and iOS
 
-A mileage log that runs on the phone alone: start, pause and stop a trip by hand, add one afterwards, and keep every trip encrypted on the phone, never sent. The map's tiles come from OpenFreeMap (OpenStreetMap data), whose server sees the areas shown, along a trip while the map follows or shows it; the search on the map goes to Photon of komoot. The app says so on its first start, before the map loads anything. React Native on Expo SDK 58, for Android and iOS. A prototype (phase 1); the product, its phases and what is built are in [docs/spec.md](docs/spec.md).
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+![Status: prototype](https://img.shields.io/badge/status-prototype-orange)
+
+**Rutsa is a mileage tracker that runs on the phone alone:** start, pause and stop a trip by hand, add one afterwards, and keep every trip encrypted on the phone, never sent. The map's tiles come from OpenFreeMap (OpenStreetMap data), whose server sees the areas shown, along a trip while the map follows or shows it; the search on the map goes to Photon of komoot. The app says so on its first start, before the map loads anything. React Native on Expo SDK 58, for Android and iOS. A prototype (phase 1); the product, its phases and what is built are in [docs/spec.md](docs/spec.md).
 
 Rutsa began as an app of [obop](https://github.com/SpaceCorps/obop) (pull request 142 there) and uses two of its packages, `@obop/trip-core` (the distance rules) and `@obop/ui-native` (the theme and the components), unchanged.
+
+[Start](#start) · [Status](#status) · [Specification](docs/spec.md)
 
 ## Start
 
@@ -32,6 +37,13 @@ The other scripts and the commands for trying the app on the emulator are in [do
 ## Status
 
 Built and run on the Android emulator. Not yet run in the iOS Simulator or on a real phone. Not signed for a store: the release build is signed with the debug key. English only.
+
+## Related projects
+
+- [obop](https://github.com/SpaceCorps/obop): open-source business platform: accounting, CRM, sales and more
+- [open-accounting-sweden](https://github.com/SpaceCorps/open-accounting-sweden): self-hosted bookkeeping for Swedish companies
+
+Built by [SpaceCorps](https://spacecorps.tech). More projects: [github.com/SpaceCorps](https://github.com/SpaceCorps).
 
 ## Licence
 
