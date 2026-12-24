@@ -188,3 +188,9 @@ export const MAP_BUTTON = 44;
 
 /** The thickness of the line round the switcher. */
 export const TAB_BAR_LINE = 1;
+
+/**
+ * The place of the tab shown, on Liquid Glass (M3c): a light pill in the glass, as in the tab bars
+ * of iOS 26, where the colour of the screen would be a dark hole.
+ */
+export const GLASS_SELECTED = "rgba(255, 255, 255, 0.14)";
