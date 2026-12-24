@@ -45,30 +45,32 @@ export const DOT_ENDED = "#30d158";
 export const DOT_PAUSED = "#c7c7cc";
 
 /**
- * The colours of the map (`view/map-style.ts`), in the dark: the ground near the screens' own dark,
- * the roads lighter than the ground so they read first, motorways and trunk roads in a muted amber
- * as on the maps people know, water a deep blue. The map the app shows while the app is dark.
+ * The colours of the map (`view/map-style.ts`), in the dark: a neutral dark ground a little lighter
+ * than the screens' own, so the panels over the map stand apart from it; the roads clearly lighter
+ * than the ground so they read first (M3b), with a near-black edge; motorways and trunk roads in a
+ * bright amber as on the maps people know; water a clear blue and parks a full green. The map the
+ * app shows while the app is dark.
  */
 export const MAP_DARK: MapPalette = {
-  land: "#1c1c1e",
-  urban: "#222224",
-  park: "#1b3022",
-  wood: "#182a1e",
-  water: "#0e2638",
-  building: "#2a2a2d",
-  aeroway: "#28282b",
-  road: "#3a3a3d",
-  roadMajor: "#4b4b50",
-  highway: "#8a6d34",
-  highwayCasing: "#5a4622",
-  roadCasing: "#141416",
-  path: "#4a4a4e",
-  rail: "#47474b",
-  boundary: "#6e6e73",
-  label: "#e5e5ea",
-  roadLabel: "#aeaeb2",
-  waterLabel: "#6a9bc0",
-  labelHalo: "#1c1c1e",
+  land: "#17181b",
+  urban: "#1c1e22",
+  park: "#1d4129",
+  wood: "#193824",
+  water: "#123d63",
+  building: "#2c2f36",
+  aeroway: "#25272c",
+  road: "#4b4f58",
+  roadMajor: "#6d727d",
+  highway: "#e0a24a",
+  highwayCasing: "#7a5420",
+  roadCasing: "#0b0c0e",
+  path: "#4e525b",
+  rail: "#4d515a",
+  boundary: "#80838d",
+  label: "#f3f4f6",
+  roadLabel: "#b5b9c1",
+  waterLabel: "#7cb6e2",
+  labelHalo: "#17181b",
 };
 
 /** The route of a trip on the map: the red of recording, which reads on both palettes. */

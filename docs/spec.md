@@ -620,6 +620,7 @@ Phase 2 is built on branches of this repository (`feat/map` first), in steps nam
 | G5b | The search on the map of Manual add: a row picked sets the next point at once, called by its name, which fills From or To; a tap on the map asks for no address |
 | M1 | The PDF of a trip: the header of a trip's screen has "⋯" in place of Edit, whose menu holds Edit and Export PDF (not while the trip records); Export opens the PDF over the whole screen, a spinner while it is made, then its page, with Close and Share, which opens the system's share sheet |
 | M3a | The first look for the screenshots: the sheet over the bottom of the home map goes, its km of today and of this month move to Profile under the avatar, and its trips of today and yesterday are left to History; the search bar at the top is as wide as the switcher; Show my location is larger (52 dp), a little higher over the switcher and a little in from the edge; the fading ground of the switcher is left out over the map; the tabs show only their symbols, larger and of one size (History a list, no longer a clock), the tab shown white on a place of the screen's colour and the others grey |
+| M3b | The map in more contrast: `MAP_DARK` takes a neutral dark ground a little lighter than the screens, roads clearly lighter than the ground with a near-black edge, motorways and trunk roads in a bright amber, water a clear blue and parks a full green; the layers and their widths are as before |
 
 Choices made in phase 2 (PROPOSED):
 
