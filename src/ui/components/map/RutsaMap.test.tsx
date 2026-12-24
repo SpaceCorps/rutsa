@@ -24,10 +24,11 @@ vi.mock("@maplibre/maplibre-react-native", () => ({
   },
 }));
 
-const { RutsaMap, ROUTE_WIDTH, PAUSE_WIDTH, PLAN_DIM } = await import("./RutsaMap.tsx");
+const { RutsaMap, ROUTE_WIDTH, ROUTE_EDGE, PAUSE_WIDTH, PLAN_DASH, PLAN_DIM } =
+  await import("./RutsaMap.tsx");
 const { Map, Camera, GeoJSONSource, Layer, ViewAnnotation } =
   await import("@maplibre/maplibre-react-native");
-const { MAP_DARK, MAP_END, MAP_ME, MAP_PAUSE, MAP_ROUTE, MAP_START } =
+const { MAP_DARK, MAP_ME, MAP_PAUSE, MAP_PLACE, MAP_RING, MAP_ROUTE } =
   await import("../../look.ts");
 const { mapStyle } = await import("../../view/map-style.ts");
 const { NO_ROUTE, pauseLinks, routeLines } = await import("../../view/map-route.ts");
@@ -118,7 +119,7 @@ describe("Rutsa's map", () => {
     expect(draw().camera).not.toHaveProperty("ref");
   });
 
-  test("draws the route as a red line of its segments, and nothing without one", () => {
+  test("draws the route as a line of its segments with a dark edge, and nothing without one", () => {
     expect(draw().sources).toEqual([]);
     const route = routeLines([
       { lat: 59.3, lon: 18.0, seq: 1, segment: 1 },
@@ -131,11 +132,18 @@ describe("Rutsa's map", () => {
     const line = layers.find((l) => l.id === "route-line")!;
     expect(line.type).toBe("line");
     expect(line.paint).toMatchObject({ "line-color": MAP_ROUTE, "line-width": ROUTE_WIDTH });
+    // Its edge under it, in the dark of the rings, wider by an edge at each side (M3b).
+    const edge = layers.find((l) => l.id === "route-edge")!;
+    expect(edge.paint).toMatchObject({
+      "line-color": MAP_RING,
+      "line-width": ROUTE_WIDTH + 2 * ROUTE_EDGE,
+    });
+    expect(layers.indexOf(edge)).toBeLessThan(layers.indexOf(line));
     // An empty route keeps its source, so the line goes when a trip ends.
     expect(draw({ route: NO_ROUTE }).sources[0]!.data).toBe(NO_ROUTE);
   });
 
-  test("draws the phone's position as a blue dot, and none without one", () => {
+  test("draws the phone's position as a blue dot in a dark ring with a glow, and none without one", () => {
     expect(draw({ position: null }).sources).toEqual([]);
     const { sources, layers } = draw({ position: [18.07, 59.33] });
     const me = sources.find((s) => s.id === "me")!;
@@ -147,6 +155,10 @@ describe("Rutsa's map", () => {
     const dot = layers.find((l) => l.id === "me-dot")!;
     expect(dot.type).toBe("circle");
     expect((dot.paint as Props)["circle-color"]).toBe(MAP_ME);
+    expect((dot.paint as Props)["circle-stroke-color"]).toBe(MAP_RING);
+    const halo = layers.find((l) => l.id === "me-halo")!;
+    expect((halo.paint as Props)["circle-color"]).toBe(MAP_ME);
+    expect(layers.indexOf(halo)).toBeLessThan(layers.indexOf(dot));
   });
 
   test("says when the driver moved it with a finger, not when the app moved it", () => {
@@ -168,6 +180,16 @@ describe("Rutsa's map", () => {
       nativeEvent: { center: [18.07, 59.33], userInteraction: true },
     });
     expect(centers).toEqual([[18.07, 59.33]]);
+  });
+
+  test("says where the camera stands while it moves and when it comes to rest (M3b)", () => {
+    const views: unknown[] = [];
+    const { map } = draw({ onViewChange: (view) => views.push(view) });
+    const event = { nativeEvent: { center: [18.07, 59.33], zoom: 14, bearing: 30, pitch: 0 } };
+    (map.onRegionIsChanging as (e: unknown) => void)(event);
+    (map.onRegionDidChange as (e: unknown) => void)(event);
+    const view = { center: [18.07, 59.33], zoom: 14, bearing: 30 };
+    expect(views).toEqual([view, view]);
   });
 
   test("is named for TalkBack and VoiceOver, and passes its test id on", () => {
@@ -200,7 +222,7 @@ describe("a trip's route on the map (G3)", () => {
     });
   });
 
-  test("draws its start green and its end red, and no ends without them", () => {
+  test("draws its start a hollow ring and its end a dot, and no ends without them", () => {
     expect(draw().sources.find((s) => s.id === "ends")).toBeUndefined();
     const { sources, layers } = draw({ ends: { start: [18, 59.3], end: [18.1, 59.4] } });
     const ends = sources.find((s) => s.id === "ends")!.data as {
@@ -211,7 +233,14 @@ describe("a trip's route on the map (G3)", () => {
       ["end", [18.1, 59.4]],
     ]);
     const paint = layers.find((l) => l.id === "route-ends")!.paint as Props;
-    expect(paint["circle-color"]).toEqual(["match", ["get", "end"], "start", MAP_START, MAP_END]);
+    expect(paint["circle-color"]).toEqual(["match", ["get", "end"], "start", MAP_RING, MAP_ROUTE]);
+    expect(paint["circle-stroke-color"]).toEqual([
+      "match",
+      ["get", "end"],
+      "start",
+      MAP_ROUTE,
+      MAP_RING,
+    ]);
   });
 
   test("draws its pauses thin, dashed and grey, under the route", () => {
@@ -252,7 +281,9 @@ describe("saved places and presses on the map (G4)", () => {
     const places = placeFeatures([office]);
     const { sources, layers } = draw({ places });
     expect(sources.find((s) => s.id === "places")!.data).toBe(places);
-    expect(layers.find((l) => l.id === "place-dot")!.type).toBe("circle");
+    const dot = layers.find((l) => l.id === "place-dot")!;
+    expect(dot.type).toBe("circle");
+    expect(dot.paint).toMatchObject({ "circle-color": MAP_PLACE, "circle-stroke-color": MAP_RING });
     const name = layers.find((l) => l.id === "place-name")!;
     expect(name.type).toBe("symbol");
     expect((name.layout as Props)["text-field"]).toEqual(["get", "name"]);
@@ -325,7 +356,7 @@ describe("saved places and presses on the map (G4)", () => {
 describe("a route marked by hand (G4b)", () => {
   const plan = planFeatures({ from: [18, 59.3], via: [[18.05, 59.32]], to: [18.1, 59.31] });
 
-  test("draws its line red and as wide as a trip's, with its points over it", () => {
+  test("draws its line dashed in a trip's colour and width, with its points over it", () => {
     const { sources, layers } = draw({ plan });
     expect(sources.find((s) => s.id === "plan")!.data).toBe(plan);
     expect(sources.find((s) => s.id === "plan-route")!.data).toBe(plan);
@@ -335,17 +366,21 @@ describe("a route marked by hand (G4b)", () => {
       "line-width": ROUTE_WIDTH,
       "line-opacity": 1,
     });
-    // Solid: a marked route is drawn as a route, not as a pause.
-    expect(line.paint).not.toHaveProperty("line-dasharray");
+    // Dashed (M3b): a plan, not a trip that was driven; wide, so not a pause either.
+    expect((line.paint as Props)["line-dasharray"]).toEqual(PLAN_DASH);
+    expect(ROUTE_WIDTH).toBeGreaterThan(PAUSE_WIDTH);
+    const edge = layers.find((l) => l.id === "plan-edge")!;
+    expect((edge.paint as Props)["line-color"]).toBe(MAP_RING);
+    expect(layers.indexOf(edge)).toBeLessThan(layers.indexOf(line));
     expect(layers.find((l) => l.id === "plan-stops")!.type).toBe("circle");
     expect(draw().sources.find((s) => s.id === "plan")).toBeUndefined();
   });
 
   test("fades while a trip records over it", () => {
     const { layers } = draw({ plan, planDim: true });
-    expect((layers.find((l) => l.id === "plan-line")!.paint as Props)["line-opacity"]).toBe(
-      PLAN_DIM,
-    );
+    for (const id of ["plan-edge", "plan-line"]) {
+      expect((layers.find((l) => l.id === id)!.paint as Props)["line-opacity"], id).toBe(PLAN_DIM);
+    }
     expect((layers.find((l) => l.id === "plan-stops")!.paint as Props)["circle-opacity"]).toBe(
       PLAN_DIM,
     );

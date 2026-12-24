@@ -10,20 +10,12 @@ import type { ReactElement, Ref } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { t } from "../../../i18n/index.ts";
 import { hiddenWhile } from "../Screen.tsx";
-import {
-  MAP_DARK,
-  MAP_END,
-  MAP_ME,
-  MAP_ME_RING,
-  MAP_PAUSE,
-  MAP_PLACE,
-  MAP_ROUTE,
-  MAP_START,
-} from "../../look.ts";
+import { MAP_DARK, MAP_ME, MAP_PAUSE, MAP_PLACE, MAP_RING, MAP_ROUTE } from "../../look.ts";
 import type { View } from "../../view/map-camera.ts";
 import type { End, PlaceFeatures } from "../../view/map-places.ts";
 import { placeUnder, stopOf, type PlanFeatures, type StopRef } from "../../view/map-plan.ts";
 import type { LngLat, RouteEnds, RouteLines } from "../../view/map-route.ts";
+import type { MapView } from "../../view/map-screen.ts";
 import { MAP_FONTS, mapStyle } from "../../view/map-style.ts";
 
 /**
@@ -41,7 +33,19 @@ const STYLE = mapStyle(MAP_DARK);
 /** The width of the route's line, in dp, as the line of a route in a navigation app. */
 export const ROUTE_WIDTH = 5;
 
-/** The radius of the start and the end of a route, with the white ring of the phone's dot. */
+/**
+ * The dark edge at each side of a route's line (M3b), in dp: the line reads over a road of the
+ * same lightness, and over the water.
+ */
+export const ROUTE_EDGE = 1.5;
+
+/** The dashes of a route marked by hand, in widths: a plan, not a trip that was driven (M3b). */
+export const PLAN_DASH = [2, 1.2];
+
+/**
+ * The radius of the start and the end of a route, in the ring of the phone's dot: the start a hollow
+ * ring of the route's colour, the end a dot of it in a dark ring (M3b), as navigation apps mark them.
+ */
 export const END_RADIUS = 6;
 
 /** The width of a pause's dashed line, and its dashes (in widths). */
@@ -58,9 +62,13 @@ export const VIA_RADIUS = 4.5;
 export const PLACE_RADIUS = 5;
 export const PLACE_LABEL_SIZE = 12;
 
-/** The radius of the phone's dot and of its white ring, in dp. */
+/** The radius of the phone's dot and the width of the dark ring round it and round every dot, in dp. */
 export const ME_RADIUS = 7;
 export const ME_RING = 2.5;
+
+/** The soft glow round the phone's dot, as iOS draws "you are here": its radius and how much shows. */
+export const ME_HALO = 18;
+export const ME_HALO_OPACITY = 0.2;
 
 /** The space round the attribution button: from the top right corner, under what lies over it. */
 const ATTRIBUTION_GAP = 8;
@@ -126,6 +134,7 @@ export function RutsaMap({
   onReady,
   onUserMove,
   onCameraChange,
+  onViewChange,
   onLongPress,
   onPress,
   onPlacePress,
@@ -138,7 +147,7 @@ export function RutsaMap({
   opening: View;
   /** The lines of a route; none drawn without. */
   route?: RouteLines;
-  /** The start (green) and the end (red) of a route (G3). */
+  /** The start (a hollow ring) and the end (a dot) of a route (G3, M3b). */
   ends?: RouteEnds | null;
   /** The pauses of a route, thin and dashed (G3). */
   pauses?: RouteLines;
@@ -167,7 +176,7 @@ export function RutsaMap({
    * and place of what it drew first (a saved place's name came out where the pin had been, issue #13).
    */
   annotation?: { id: string; at: LngLat; content: ReactElement } | null;
-  /** A route marked by hand (G4b): its line, red as a trip's, and its points. */
+  /** A route marked by hand (G4b): its line, dashed in a trip's colour, and its points. */
   plan?: PlanFeatures;
   /** `true` while a trip records: the marked route fades under the trip's own line. */
   planDim?: boolean;
@@ -181,6 +190,11 @@ export function RutsaMap({
   onUserMove?: () => void;
   /** The map came to rest, where its middle is (G5: a search looks near it). */
   onCameraChange?: (center: LngLat) => void;
+  /**
+   * Where the camera stands, each time it moves and when it comes to rest (M3b): what stands over a
+   * place of the map follows it (`view/map-screen.ts`).
+   */
+  onViewChange?: (view: MapView) => void;
   /** A long press on the map, where (G4). */
   onLongPress?: (at: LngLat) => void;
   /**
@@ -221,9 +235,14 @@ export function RutsaMap({
       onRegionWillChange={(event) => {
         if (event.nativeEvent.userInteraction) onUserMove?.();
       }}
+      onRegionIsChanging={(event) => {
+        const { center, zoom, bearing } = event.nativeEvent;
+        onViewChange?.({ center: [center[0], center[1]], zoom, bearing });
+      }}
       onRegionDidChange={(event) => {
-        const [lon, lat] = event.nativeEvent.center;
-        onCameraChange?.([lon, lat]);
+        const { center, zoom, bearing } = event.nativeEvent;
+        onCameraChange?.([center[0], center[1]]);
+        onViewChange?.({ center: [center[0], center[1]], zoom, bearing });
       }}
       onLongPress={(event) => {
         const [lon, lat] = event.nativeEvent.lngLat;
@@ -249,13 +268,25 @@ export function RutsaMap({
       {plan === undefined ? null : (
         <GeoJSONSource id="plan-route" data={plan}>
           <Layer
-            id="plan-line"
+            id="plan-edge"
             type="line"
             filter={["==", ["geometry-type"], "LineString"]}
             layout={{ "line-cap": "round", "line-join": "round" }}
             paint={{
+              "line-color": MAP_RING,
+              "line-width": ROUTE_WIDTH + 2 * ROUTE_EDGE,
+              "line-opacity": planDim ? PLAN_DIM : 1,
+            }}
+          />
+          <Layer
+            id="plan-line"
+            type="line"
+            filter={["==", ["geometry-type"], "LineString"]}
+            layout={{ "line-join": "round" }}
+            paint={{
               "line-color": MAP_ROUTE,
               "line-width": ROUTE_WIDTH,
+              "line-dasharray": PLAN_DASH,
               "line-opacity": planDim ? PLAN_DIM : 1,
             }}
           />
@@ -279,7 +310,7 @@ export function RutsaMap({
               "circle-radius": PLACE_RADIUS,
               "circle-color": MAP_PLACE,
               "circle-stroke-width": ME_RING,
-              "circle-stroke-color": MAP_ME_RING,
+              "circle-stroke-color": MAP_RING,
             }}
           />
           <Layer
@@ -325,17 +356,10 @@ export function RutsaMap({
             filter={["==", ["geometry-type"], "Point"]}
             paint={{
               "circle-radius": ["match", ["get", "kind"], "via", VIA_RADIUS, END_RADIUS],
-              "circle-color": [
-                "match",
-                ["get", "kind"],
-                "from",
-                MAP_START,
-                "to",
-                MAP_END,
-                MAP_ME_RING,
-              ],
+              // The start and the points on the way hollow, the end a dot: as a trip's ends.
+              "circle-color": ["match", ["get", "kind"], "to", MAP_ROUTE, MAP_RING],
               "circle-stroke-width": ME_RING,
-              "circle-stroke-color": ["match", ["get", "kind"], "via", MAP_ROUTE, MAP_ME_RING],
+              "circle-stroke-color": ["match", ["get", "kind"], "to", MAP_RING, MAP_ROUTE],
               "circle-opacity": planDim ? PLAN_DIM : 1,
               "circle-stroke-opacity": planDim ? PLAN_DIM : 1,
             }}
@@ -358,6 +382,12 @@ export function RutsaMap({
       )}
       {route === undefined ? null : (
         <GeoJSONSource id="route" data={route}>
+          <Layer
+            id="route-edge"
+            type="line"
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{ "line-color": MAP_RING, "line-width": ROUTE_WIDTH + 2 * ROUTE_EDGE }}
+          />
           <Layer
             id="route-line"
             type="line"
@@ -385,9 +415,9 @@ export function RutsaMap({
             type="circle"
             paint={{
               "circle-radius": END_RADIUS,
-              "circle-color": ["match", ["get", "end"], "start", MAP_START, MAP_END],
+              "circle-color": ["match", ["get", "end"], "start", MAP_RING, MAP_ROUTE],
               "circle-stroke-width": ME_RING,
-              "circle-stroke-color": MAP_ME_RING,
+              "circle-stroke-color": ["match", ["get", "end"], "start", MAP_ROUTE, MAP_RING],
             }}
           />
         </GeoJSONSource>
@@ -395,13 +425,22 @@ export function RutsaMap({
       {position === null ? null : (
         <GeoJSONSource id="me" data={point(position)}>
           <Layer
+            id="me-halo"
+            type="circle"
+            paint={{
+              "circle-radius": ME_HALO,
+              "circle-color": MAP_ME,
+              "circle-opacity": ME_HALO_OPACITY,
+            }}
+          />
+          <Layer
             id="me-dot"
             type="circle"
             paint={{
               "circle-radius": ME_RADIUS,
               "circle-color": MAP_ME,
               "circle-stroke-width": ME_RING,
-              "circle-stroke-color": MAP_ME_RING,
+              "circle-stroke-color": MAP_RING,
             }}
           />
         </GeoJSONSource>

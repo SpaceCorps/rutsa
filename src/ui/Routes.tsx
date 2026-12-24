@@ -194,7 +194,7 @@ export function Routes({
             ) : null}
             {opened.has("profile") ? (
               <View style={{ flex: 1, display: tab === "profile" ? "flex" : "none" }}>
-                <Profile />
+                <Profile store={store} />
               </View>
             ) : null}
           </View>
@@ -208,6 +208,7 @@ export function Routes({
             onTab={nav.tab}
             bottom={shown.bottom}
             header={recording.widget}
+            fade={!(screen === null && tab === "map")}
             onRoom={(room) => setBarRoom((was) => (Math.abs(was - room) < 0.5 ? was : room))}
           />
         ) : null}

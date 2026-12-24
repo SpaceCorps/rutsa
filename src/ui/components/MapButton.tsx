@@ -14,6 +14,7 @@ export function MapButton({
   active = false,
   onPress,
   testID,
+  size = MAP_BUTTON,
 }: {
   icon: IconName;
   /** Said to a screen reader. */
@@ -22,6 +23,8 @@ export function MapButton({
   active?: boolean;
   onPress: () => void;
   testID?: string;
+  /** Its width and height, in dp; the symbol grows with it. */
+  size?: number;
 }) {
   const theme = useTheme();
   return (
@@ -33,9 +36,9 @@ export function MapButton({
       hitSlop={4}
       testID={testID}
       style={({ pressed }) => ({
-        width: MAP_BUTTON,
-        height: MAP_BUTTON,
-        borderRadius: MAP_BUTTON / 2,
+        width: size,
+        height: size,
+        borderRadius: size / 2,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: theme.c.surface,
@@ -49,7 +52,11 @@ export function MapButton({
         shadowOffset: { width: 0, height: 2 },
       })}
     >
-      <Icon name={icon} color={active ? MAP_ME : theme.c.text} size={22} />
+      <Icon
+        name={icon}
+        color={active ? MAP_ME : theme.c.text}
+        size={Math.round((22 * size) / MAP_BUTTON)}
+      />
     </Pressable>
   );
 }

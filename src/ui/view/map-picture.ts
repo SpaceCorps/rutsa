@@ -1,5 +1,6 @@
 import type { LayerSpecification, StyleSpecification } from "@maplibre/maplibre-gl-style-spec";
 import type { LngLat } from "./map-route.ts";
+import { WORLD, worldPoint as project } from "./map-screen.ts";
 import { mapStyle, type MapPalette } from "./map-style.ts";
 
 /**
@@ -18,18 +19,19 @@ export const PICTURE = { width: 600, height: 280, padding: 40 } as const;
 /** How close the camera comes at most: a car that did not move, or a few streets. */
 export const PICTURE_MAX_ZOOM = 16;
 
-/** The size of the world at zoom 0 in MapLibre, in dp. */
-const WORLD = 512;
-
-/** The colours of the route over the map, from `ui/look.ts`. */
+/**
+ * The colours of the route over the map, from `ui/look.ts`: the route's own colour, and the ring
+ * that edges its line, rings its end and fills its hollow start (M3b).
+ */
 export interface PictureColours {
   route: string;
-  start: string;
-  end: string;
-  /** The white ring round the start and the end. */
   ring: string;
   pause: string;
 }
+
+/** The width of the route's line and of its edge at each side, as on the trip's screen. */
+const ROUTE_WIDTH = 5;
+const ROUTE_EDGE = 1.5;
 
 /** What is drawn over the map. */
 export interface PictureRoute {
@@ -43,12 +45,6 @@ export interface PictureRoute {
 export interface PictureCamera {
   center: LngLat;
   zoom: number;
-}
-
-/** A place on MapLibre's square world, 0 to 1 from the west and from the north (Web Mercator). */
-function project([lon, lat]: LngLat): readonly [number, number] {
-  const sin = Math.sin((lat * Math.PI) / 180);
-  return [(lon + 180) / 360, 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)];
 }
 
 function unproject([x, y]: readonly [number, number]): LngLat {
@@ -105,8 +101,9 @@ function lineSource(lines: readonly (readonly LngLat[])[]) {
 
 /**
  * The style of the picture: Rutsa's map in `palette`, and over it the route as on the trip's screen
- * (`components/map/RutsaMap.tsx`): the pauses thin and dashed, the segments in red, the start green
- * and the end red, each with a white ring. The sizes are those of the trip's screen.
+ * (`components/map/RutsaMap.tsx`): the pauses thin and dashed, the segments in the route's colour
+ * with an edge of the ring's, the start a hollow ring of the route's colour and the end a dot of it
+ * in a ring. The sizes are those of the trip's screen.
  */
 export function pictureStyle(
   palette: MapPalette,
@@ -138,11 +135,18 @@ export function pictureStyle(
       paint: { "line-color": colours.pause, "line-width": 2, "line-dasharray": [2, 2] },
     },
     {
+      id: "trip-route-edge",
+      type: "line",
+      source: "trip-route",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": colours.ring, "line-width": ROUTE_WIDTH + 2 * ROUTE_EDGE },
+    },
+    {
       id: "trip-route",
       type: "line",
       source: "trip-route",
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": colours.route, "line-width": 5 },
+      paint: { "line-color": colours.route, "line-width": ROUTE_WIDTH },
     },
     {
       id: "trip-ends",
@@ -150,9 +154,9 @@ export function pictureStyle(
       source: "trip-ends",
       paint: {
         "circle-radius": 6,
-        "circle-color": ["match", ["get", "end"], "start", colours.start, colours.end],
+        "circle-color": ["match", ["get", "end"], "start", colours.ring, colours.route],
         "circle-stroke-width": 2.5,
-        "circle-stroke-color": colours.ring,
+        "circle-stroke-color": ["match", ["get", "end"], "start", colours.route, colours.ring],
       },
     },
   ];

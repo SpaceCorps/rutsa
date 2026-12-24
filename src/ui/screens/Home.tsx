@@ -1,10 +1,10 @@
 import { Banner, Text, useInsets, useTheme, type BannerTone } from "@obop/ui-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, useWindowDimensions, View } from "react-native";
+import { Alert, View } from "react-native";
 import { addressLine } from "../../core/geocode.ts";
 import { PlaceNameInvalid, PlaceNameTaken, type Place } from "../../core/places.ts";
 import { deletePlace, savePlace } from "../../native/actions.ts";
-import { MapBubble } from "../components/MapBubble.tsx";
+import { MapCallout, type CalloutAction } from "../components/MapCallout.tsx";
 import { PickedCard } from "../components/PickedCard.tsx";
 import { PlaceNamer } from "../components/PlaceNamer.tsx";
 import { PlanBar } from "../components/PlanBar.tsx";
@@ -29,17 +29,17 @@ import {
 import { usePlaces } from "../hooks/places.ts";
 import { placeFeatures } from "../view/map-places.ts";
 import type { Readiness } from "../../core/liveness.ts";
-import { formatKm, phoneTimeZone, totals } from "../../core/present.ts";
+import { formatKm } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t, tp, type MessageKey } from "../../i18n/index.ts";
 import { MapButton } from "../components/MapButton.tsx";
-import { MapSheet, SHEET_FOLDED } from "../components/MapSheet.tsx";
 import { RutsaMap, type MapCamera } from "../components/map/RutsaMap.tsx";
 import { Screen } from "../components/Screen.tsx";
-import { useActive, useNow } from "../hooks/phone.ts";
+import { useActive } from "../hooks/phone.ts";
 import { useWatchedPosition } from "../hooks/position.ts";
 import { useLastPlace, useRoute, useTrips } from "../hooks/trips.ts";
 import { GROUP_RADIUS, MAP_BUTTON } from "../look.ts";
+import { TAB_BAR_WIDTH } from "../components/TabBar.tsx";
 import type { Blocked } from "../record/RecordPanel.tsx";
 import { tOs } from "../system/os-text.ts";
 import {
@@ -55,18 +55,20 @@ import {
   type Follow,
 } from "../view/map-camera.ts";
 import { lastPosition, routeEnds, routeLines, type LngLat } from "../view/map-route.ts";
+import { viewFeed } from "../view/map-screen.ts";
 import type { Warning } from "../view/recording-view.ts";
 import type { Nav } from "../view/router.ts";
-import { recentLine, recentTrips } from "../view/trips-list.ts";
-
-/** The share of the screen an open sheet may take. */
-const SHEET_SHARE = 0.55;
 
 /**
  * The space kept round a marked route when the camera fits it (G4b), in dp, past the map's own
  * insets: the bar of the route over the top, room for its ends at the sides and the bottom.
  */
 const PLAN_ROOM = { top: 80, right: 40, bottom: 40, left: 40 };
+
+/** How much further from the right edge Show my location stands than the cards over the map, in dp. */
+const LOCATE_IN = 6;
+/** Show my location, larger than the other round buttons over a map (M3a), in dp. */
+const LOCATE_SIZE = 52;
 
 // Read once in this start of the app: the note comes back only with another replaced file.
 let restoredNoteRead = false;
@@ -115,10 +117,10 @@ function warningBanner(
  * The first screen, the tab Map (D4; a map since G2, docs/spec.md 15.4): the map over the whole
  * screen, with the phone's position and the route of the trip that records, following the phone
  * until the driver moves it with a finger (Show my location follows again). Over its top the one
- * warning of a recording that matters most (`warningOf`, from `useRecordPanel`) with its way on;
- * over its bottom, above the switcher, the sheet with the km of today and of this month (they leave
- * the open trip out until it ends; they follow the phone's day) that opens to the trips of today
- * and yesterday. The trip being recorded and its buttons are in the switcher, the same on every tab
+ * warning of a recording that matters most (`warningOf`, from `useRecordPanel`) with its way on,
+ * and the search bar, as wide as the switcher and centred (M3a); over its bottom, above the
+ * switcher, Show my location. The km of today and of this month are on Profile since M3a.
+ * The trip being recorded and its buttons are in the switcher, the same on every tab
  * (`RecordPanel.tsx`).
  */
 export function Home({
@@ -144,14 +146,9 @@ export function Home({
 }) {
   const theme = useTheme();
   const insets = useInsets();
-  const window = useWindowDimensions();
   const { trips, active } = useTrips(store);
-  // For the day: Today, This month and Recent trips change with it, not by the second.
-  const now = useNow(30_000);
   const inFront = useActive();
   const [restoredRead, setRestoredRead] = useState(restoredNoteRead);
-  const zone = phoneTimeZone();
-  const sum = totals(trips, now, zone);
 
   // The phone's position: the newest position of the trip that records, else the map's own
   // updates while it is seen and location is allowed (`positionSource`), else none.
@@ -257,28 +254,69 @@ export function Home({
     ]);
   };
 
-  // On the map, at the place: the pin, with the name of a saved place over it. Its buttons are in
-  // a card over the bottom of the map (`PickedCard`): MapLibre gives no tap to what it draws at a
-  // place on Android.
-  const annotation =
-    picked === null || picked.kind === "stop"
-      ? null
-      : picked.kind === "pin"
-        ? { id: "pin", at: picked.at, content: <MapBubble testID="pin" /> }
-        : {
-            id: `place-${picked.place.id}`,
-            at: [picked.place.lon, picked.place.lat] as LngLat,
-            content: <MapBubble title={picked.place.name} testID="place" />,
-          };
+  // What lies over the map: the banners and the search bar from its top, a card of the map and Show
+  // my location from above the switcher (the bottom inset of the tabs holds the switcher's room,
+  // `Routes.tsx`).
+  const top = insets.top + theme.space[2];
+  // The middle of the map stays under the search bar.
+  const underBar = top + MAP_BUTTON + theme.space[2];
+  const overSwitcher = insets.bottom + theme.space[4];
+  // The space the map keeps at its edges, for its camera and for what stands on a place of it.
+  const mapInset = { top: underBar, bottom: overSwitcher };
+
+  // Where the camera stands, for the card on a picked place (M3b): it follows the map without
+  // drawing this screen again.
+  const [mapView] = useState(viewFeed);
   // From here and To here, on a dropped pin and on a saved place alike.
-  const ends = (
-    choose: (end: PlanEnd) => void,
-  ): { label: string; onPress: () => void; testID: string }[] => [
+  const ends = (choose: (end: PlanEnd) => void): CalloutAction[] => [
     { label: t("place.from"), onPress: () => choose("from"), testID: "pick-from" },
     { label: t("place.to"), onPress: () => choose("to"), testID: "pick-to" },
   ];
+  // A dropped pin, a search result or a saved place (M3b): the pin on the place and its card over
+  // it, on the map, following it; the pin alone while its name is typed; a saved place's card over
+  // its own dot.
+  const callout =
+    picked === null || picked.kind === "stop" ? null : picked.kind === "pin" ? (
+      <MapCallout
+        at={picked.at}
+        view={mapView}
+        inset={mapInset}
+        title={picked.found?.name ?? t("place.pin")}
+        subtitle={pinSubtitle}
+        actions={[
+          ...ends((end) => pickEnd(end, picked.at, found?.name)),
+          {
+            label: t("place.save"),
+            // A search result's name is offered; a pin is named by the driver.
+            onPress: () => setNaming({ at: picked.at, initial: picked.found?.name ?? "" }),
+            testID: "pin-save",
+          },
+        ]}
+        bare={naming !== null}
+        testID="picked-pin"
+      />
+    ) : (
+      <MapCallout
+        at={[picked.place.lon, picked.place.lat]}
+        view={mapView}
+        inset={mapInset}
+        title={picked.place.name}
+        pin={false}
+        actions={[
+          ...ends((end) => pickEnd(end, [picked.place.lon, picked.place.lat])),
+          {
+            label: t("place.delete"),
+            onPress: () => confirmDelete(picked.place),
+            danger: true,
+            testID: "place-delete",
+          },
+        ]}
+        testID="picked-place"
+      />
+    );
+  // A point of a marked route: its card over the bottom of the map, with Remove.
   const pickedCard =
-    picked === null || naming !== null ? null : picked.kind === "stop" ? (
+    picked?.kind !== "stop" || naming !== null ? null : (
       <PickedCard
         title={stopTitle(plan, picked.stop, places, planWords)}
         rows={[
@@ -294,39 +332,6 @@ export function Home({
           ],
         ]}
         testID="picked-stop"
-      />
-    ) : picked.kind === "pin" ? (
-      <PickedCard
-        title={picked.found?.name ?? t("place.pin")}
-        subtitle={pinSubtitle}
-        rows={[
-          ends((end) => pickEnd(end, picked.at, found?.name)),
-          [
-            {
-              label: t("place.save"),
-              // A search result's name is offered; a pin is named by the driver.
-              onPress: () => setNaming({ at: picked.at, initial: picked.found?.name ?? "" }),
-              testID: "pin-save",
-            },
-          ],
-        ]}
-        testID="picked-pin"
-      />
-    ) : (
-      <PickedCard
-        title={picked.place.name}
-        rows={[
-          ends((end) => pickEnd(end, [picked.place.lon, picked.place.lat])),
-          [
-            {
-              label: t("place.delete"),
-              onPress: () => confirmDelete(picked.place),
-              danger: true,
-              testID: "place-delete",
-            },
-          ],
-        ]}
-        testID="picked-place"
       />
     );
 
@@ -451,20 +456,9 @@ export function Home({
   const placesShown = useMemo(() => placeFeatures(places), [places]);
   const planShownOnMap = useMemo(() => planFeatures(plan), [plan]);
 
-  // What lies over the map: the banners from its top, the sheet from above the switcher (the
-  // bottom inset of the tabs holds the switcher's room, `Routes.tsx`).
-  const top = insets.top + theme.space[2];
-  // The middle of the map stays under the search bar.
-  const underBar = top + MAP_BUTTON + theme.space[2];
   // The attribution stays under all that lies over the top of the map, banners, the bar of the
   // route and the card that names a place included, as high as they were last drawn (issue #8).
   const [barsHeight, setBarsHeight] = useState(MAP_BUTTON);
-  const sheetBottom = insets.bottom;
-  const overSheet = sheetBottom + SHEET_FOLDED + theme.space[3];
-  const openHeight = Math.min(
-    window.height * SHEET_SHARE,
-    window.height - sheetBottom - top - MAP_BUTTON - theme.space[4],
-  );
 
   return (
     <Screen
@@ -493,17 +487,17 @@ export function Home({
         opening={opening}
         route={routeShown}
         position={position}
-        inset={{ top: underBar, bottom: overSheet }}
+        inset={mapInset}
         attributionTop={top + barsHeight + theme.space[2]}
         cameraRef={camera}
         onReady={() => setMapReady(true)}
         onUserMove={() => setFollow(followAfter({ type: "gesture" }))}
         onCameraChange={search.onCameraChange}
+        onViewChange={(view) => mapView.set(view)}
         places={placesShown}
         plan={planShownOnMap}
         planDim={Boolean(active)}
         onStopPress={(stop) => pickOnMap({ kind: "stop", stop })}
-        annotation={annotation}
         onLongPress={(at) => pickOnMap({ kind: "pin", at })}
         onPress={closePicked}
         onPlacePress={(id) => {
@@ -512,6 +506,9 @@ export function Home({
         }}
         testID="map"
       />
+
+      {/* Over the map and under all that lies over its edges: the picked place and its card. */}
+      {callout}
 
       <View
         pointerEvents="box-none"
@@ -547,7 +544,10 @@ export function Home({
             testID={`warning-${warning?.kind ?? ""}`}
           />
         ) : null}
-        <SearchBar onOpen={search.show} />
+        {/* As wide as the switcher, centred (M3a), when the screen has the room. */}
+        <View style={{ alignSelf: "center", width: TAB_BAR_WIDTH, maxWidth: "100%" }}>
+          <SearchBar onOpen={search.show} />
+        </View>
         {planShown(plan) ? (
           <PlanBar
             text={planText(plan, places, planWords)}
@@ -584,54 +584,36 @@ export function Home({
         ) : null}
       </View>
 
-      {pickedCard === null ? null : (
-        <View
-          style={{
-            position: "absolute",
-            left: insets.left + theme.space[3],
-            right: insets.right + theme.space[3],
-            bottom: overSheet,
-          }}
-        >
-          {pickedCard}
-        </View>
-      )}
-
-      {/* Show my location rests while a card of the map stands where it is. */}
+      {/* Above the switcher: a card of the map, or Show my location at the right, larger than
+          the other round buttons (M3a), which rests while a card stands where it is. */}
       <View
+        pointerEvents="box-none"
         style={{
           position: "absolute",
+          left: insets.left + theme.space[3],
           right: insets.right + theme.space[3],
-          bottom: overSheet,
-          display: pickedCard === null ? "flex" : "none",
+          bottom: overSwitcher,
+          gap: theme.space[2],
         }}
       >
-        <MapButton
-          icon="locate"
-          label={t("map.locate")}
-          active={follow === "follow" && position !== null}
-          onPress={locate}
-          testID="locate"
-        />
+        <View
+          style={{
+            alignSelf: "flex-end",
+            marginRight: LOCATE_IN,
+            display: pickedCard === null ? "flex" : "none",
+          }}
+        >
+          <MapButton
+            icon="locate"
+            label={t("map.locate")}
+            active={follow === "follow" && position !== null}
+            onPress={locate}
+            size={LOCATE_SIZE}
+            testID="locate"
+          />
+        </View>
+        {pickedCard}
       </View>
-
-      <MapSheet
-        today={formatKm(sum.todayM, LANGUAGE)}
-        month={formatKm(sum.monthM, LANGUAGE)}
-        lines={recentTrips(trips, now, zone).map((trip) =>
-          recentLine(trip, now, LANGUAGE, zone, {
-            today: t("day.today"),
-            yesterday: t("day.yesterday"),
-            trips: (count) => tp("trips.count", count),
-            manual: t("trips.manual"),
-          }),
-        )}
-        onOpen={(id) => nav.push({ name: "trip", id })}
-        onHistory={() => nav.tab("history")}
-        bottom={sheetBottom}
-        openHeight={openHeight}
-        folded={picked !== null}
-      />
     </Screen>
   );
 }
