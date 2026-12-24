@@ -52,7 +52,8 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
-  # An app for the iOS Simulator, signed ad hoc with no account (no Apple account is used).
+  # An app for the iOS Simulator, signed ad hoc with no account (no Apple account is used), run
+  # through the app on a fresh install with screenshots of each step (scripts/simulator/ui).
   ios:
     needs: check
     runs-on: macos-latest
@@ -66,3 +67,13 @@ jobs:
         run: vp run ios:pods
       - name: Build for the Simulator
         run: vp run ios:build:simulator
+      - name: Screenshots in the Simulator
+        timeout-minutes: 25
+        run: vp run simulator:shots -- --out "$RUNNER_TEMP/ios-screens"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        if: always()
+        with:
+          name: rutsa-ios-screens
+          path: ${{ runner.temp }}/ios-screens
+          if-no-files-found: warn
+          retention-days: 14

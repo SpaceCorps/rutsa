@@ -19,7 +19,8 @@
     "emulator:drive": "node scripts/emulator/drive.mjs",
     "emulator:check": "node scripts/emulator/check-trip.mjs",
     "emulator:ship": "node scripts/emulator/ship.mjs",
-    "simulator:route": "node scripts/simulator/route.mjs"
+    "simulator:route": "node scripts/simulator/route.mjs",
+    "simulator:shots": "node scripts/simulator/ui/shots.mjs"
   },
   "dependencies": {
     "@maplibre/maplibre-react-native": "11.5.1",
