@@ -73,26 +73,28 @@ export const MAP_DARK: MapPalette = {
   labelHalo: "#17181b",
 };
 
-/** The route of a trip on the map: the red of recording, which reads on both palettes. */
-export const MAP_ROUTE = RECORD_RED;
+/**
+ * What Rutsa draws over the map is one family (M3b): the route of a trip, a route marked by hand, its
+ * start and its end, a saved place and a dropped pin, all in the purple of the app (`accentFill` of
+ * the dark theme, the colour of the header's filled buttons), each with a dark ring of the screens'
+ * own ground. The red of recording stays on the recording alone.
+ */
+export const MAP_ROUTE = "#8c64f7";
 
-/** The start of a route on the map: the green of a trip that ended. */
-export const MAP_START = DOT_ENDED;
-
-/** The end of a route on the map: the red of its line. */
-export const MAP_END = RECORD_RED;
+/**
+ * The dark ring round what is drawn over the map and the edge of a route's line: the ground of the
+ * screens, so a dot reads over a road and over the route, and a hollow start is dark inside.
+ */
+export const MAP_RING = "#0a0c11";
 
 /** A pause of a route on the map, thin and dashed: it counts for nothing. */
 export const MAP_PAUSE = "#8e8e93";
 
-/** A saved place on the map, its dot and its name: the purple of iOS in the dark (G4). */
-export const MAP_PLACE = "#bf5af2";
+/** A saved place on the map, its dot and its name (G4), and a dropped pin: the purple of a route. */
+export const MAP_PLACE = MAP_ROUTE;
 
 /** The phone's position on the map: the blue of iOS in the dark, as maps mark "you are here". */
 export const MAP_ME = "#0a84ff";
-
-/** The white ring round the phone's position, so it reads over a road and over the route. */
-export const MAP_ME_RING = "#ffffff";
 
 /**
  * The same map in the light, for the light theme of stage 2 (the choice in Profile): a pale
@@ -122,8 +124,8 @@ export const MAP_LIGHT: MapPalette = {
 
 /**
  * The colours of a trip's PDF (`view/trip-document.ts`): printed on white whatever the theme, in
- * the purple of the app (that of the light theme, which reads on paper), the route in the red of
- * recording with its start in green, and a grey ground round the page in its preview.
+ * the purple of the app (that of the light theme, which reads on paper), the route in that purple as
+ * on the map (M3b), and a grey ground round the page in its preview.
  */
 export const DOCUMENT: DocumentPalette = {
   paper: "#ffffff",
@@ -133,23 +135,19 @@ export const DOCUMENT: DocumentPalette = {
   soft: "#f4f5f8",
   grid: "#e9ebf0",
   accent: "#6d3fd0",
-  route: RECORD_RED,
-  start: "#1fa64a",
-  end: RECORD_RED,
+  route: "#6d3fd0",
   backdrop: "#2c2c2e",
   shadow: "rgba(0, 0, 0, 0.45)",
 };
 
 /**
  * The map in a trip's PDF (`view/map-picture.ts`): the light map, which reads on paper, and the
- * route over it in the colours of the page.
+ * route over it in the colours of the page, its ring the white of the paper.
  */
 export const DOCUMENT_MAP: MapPalette = MAP_LIGHT;
 export const DOCUMENT_ROUTE: PictureColours = {
   route: DOCUMENT.route,
-  start: DOCUMENT.start,
-  end: DOCUMENT.end,
-  ring: MAP_ME_RING,
+  ring: DOCUMENT.paper,
   pause: MAP_PAUSE,
 };
 

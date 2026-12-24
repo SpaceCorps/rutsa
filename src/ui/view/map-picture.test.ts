@@ -14,8 +14,6 @@ import { mapStyle, type MapPalette } from "./map-style.ts";
 
 const COLOURS: PictureColours = {
   route: "#ff0000",
-  start: "#00ff00",
-  end: "#0000ff",
   ring: "#ffffff",
   pause: "#888888",
 };
@@ -158,6 +156,7 @@ describe("the style of a trip's picture", () => {
     expect(style.layers.slice(0, base.layers.length)).toEqual(base.layers);
     expect(style.layers.slice(base.layers.length).map((layer) => layer.id)).toEqual([
       "trip-pauses",
+      "trip-route-edge",
       "trip-route",
       "trip-ends",
     ]);
@@ -181,8 +180,27 @@ describe("the style of a trip's picture", () => {
       [18.0, 59.3],
       [18.3, 59.41],
     ]);
-    const json = JSON.stringify(style.layers.slice(-3));
+    const json = JSON.stringify(style.layers.slice(-4));
     for (const colour of Object.values(COLOURS)) expect(json).toContain(colour);
+    // The line in the route's colour over an edge of the ring's; the start hollow, the end a dot.
+    const layer = (id: string) =>
+      style.layers.find((l) => l.id === id) as { paint: Record<string, unknown> };
+    expect(layer("trip-route-edge").paint["line-color"]).toBe(COLOURS.ring);
+    expect(layer("trip-route").paint["line-color"]).toBe(COLOURS.route);
+    expect(layer("trip-ends").paint["circle-color"]).toEqual([
+      "match",
+      ["get", "end"],
+      "start",
+      COLOURS.ring,
+      COLOURS.route,
+    ]);
+    expect(layer("trip-ends").paint["circle-stroke-color"]).toEqual([
+      "match",
+      ["get", "end"],
+      "start",
+      COLOURS.route,
+      COLOURS.ring,
+    ]);
   });
 
   test("a route without a position has no ends", () => {

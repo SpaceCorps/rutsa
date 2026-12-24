@@ -32,9 +32,8 @@ export interface DocumentPalette {
   /** The squares on the ground of the route, as on squared paper. */
   grid: string;
   accent: string;
+  /** The route, its line and its ends; its start a hollow ring of it, its end a dot of it (M3b). */
   route: string;
-  start: string;
-  end: string;
   /** Round the page in its preview, on the screen only. */
   backdrop: string;
   shadow: string;
@@ -114,8 +113,8 @@ const BOX = { width: PICTURE.width, height: PICTURE.height, margin: 28 } as cons
 
 /**
  * The route as an SVG: the lines fitted into the box, east to the right and north up, a degree of
- * longitude shortened by the latitude so the shape is true; its start as a green dot and its end
- * as a red one. `null` when it has no two positions to join.
+ * longitude shortened by the latitude so the shape is true; its start as a hollow ring and its end
+ * as a dot, as on the map. `null` when it has no two positions to join.
  */
 export function routeSvg(lines: readonly (readonly LngLat[])[], palette: DocumentPalette) {
   const drawn = lines.filter((line) => line.length >= 2);
@@ -149,8 +148,8 @@ export function routeSvg(lines: readonly (readonly LngLat[])[], palette: Documen
   const first = at(flat[0]![0]!);
   const lastLine = flat[flat.length - 1]!;
   const last = at(lastLine[lastLine.length - 1]!);
-  const dot = ([x, y]: readonly [number, number], fill: string) =>
-    `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="${fill}" stroke="${palette.paper}" stroke-width="3"/>`;
+  const dot = ([x, y]: readonly [number, number], fill: string, stroke: string) =>
+    `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="${fill}" stroke="${stroke}" stroke-width="3"/>`;
   return [
     `<svg viewBox="0 0 ${BOX.width} ${BOX.height}" xmlns="http://www.w3.org/2000/svg" role="img">`,
     `<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">`,
@@ -161,8 +160,8 @@ export function routeSvg(lines: readonly (readonly LngLat[])[], palette: Documen
       (line) =>
         `<polyline points="${points(line)}" fill="none" stroke="${palette.route}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`,
     ),
-    dot(first, palette.start),
-    dot(last, palette.end),
+    dot(first, palette.paper, palette.route),
+    dot(last, palette.route, palette.paper),
     `</svg>`,
   ].join("");
 }

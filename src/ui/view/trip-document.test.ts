@@ -23,8 +23,6 @@ const PALETTE: DocumentPalette = {
   grid: "grid",
   accent: "accent",
   route: "route",
-  start: "start",
-  end: "end",
   backdrop: "backdrop",
   shadow: "shadow",
 };
@@ -153,7 +151,7 @@ describe("the page of a trip", () => {
   test("takes every colour from the palette", () => {
     const { html } = tripDocument(input(), PALETTE);
     expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
-    for (const key of ["paper", "ink", "accent", "route", "start", "end", "backdrop"]) {
+    for (const key of ["paper", "ink", "accent", "route", "backdrop"]) {
       expect(html).toContain(key);
     }
   });
@@ -205,8 +203,9 @@ describe("the parts of the page", () => {
     expect(points[2]![0]!).toBeGreaterThan(points[0]![0]!);
     expect(points[2]![1]!).toBeLessThan(points[0]![1]!);
     expect(svg.match(/<circle/g)).toHaveLength(2);
-    expect(svg).toContain('fill="start"');
-    expect(svg).toContain('fill="end"');
+    // The start a hollow ring of the route's colour, the end a dot of it in a ring of the paper.
+    expect(svg).toContain('fill="paper" stroke="route"');
+    expect(svg).toContain('fill="route" stroke="paper"');
   });
 
   test("one line per segment; a segment of one position draws nothing", () => {
