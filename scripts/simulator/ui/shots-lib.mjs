@@ -164,7 +164,8 @@ export function runnerEnv(env) {
 
 /**
  * `xcrun` arguments that print the log of the app's process in the Simulator for the last minutes,
- * with the lines of the system about it (why it was ended: a crash, a watchdog, a signal).
+ * with the lines of the system about it (why it was ended: a crash, a watchdog, a signal), but
+ * not those of the test runner reading its screen or of the touches it sends.
  *
  * @param {string} device
  * @param {string} executable the CFBundleExecutable of the app
@@ -192,7 +193,7 @@ export function appLogArgs(device, executable, minutes) {
     "--style",
     "compact",
     "--predicate",
-    `process == "${executable}" OR eventMessage CONTAINS "${executable}"`,
+    `(process == "${executable}" OR eventMessage CONTAINS "${executable}") AND NOT subsystem BEGINSWITH "com.apple.dt.xctest" AND NOT category == "EventDispatch"`,
   ];
 }
 

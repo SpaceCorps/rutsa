@@ -160,7 +160,7 @@ describe("what tells why the app ended", () => {
     expect(args.slice(0, 5)).toEqual(["simctl", "spawn", UDID, "log", "show"]);
     expect(args[args.indexOf("--last") + 1]).toBe("20m");
     expect(args[args.indexOf("--predicate") + 1]).toBe(
-      'process == "Rutsa" OR eventMessage CONTAINS "Rutsa"',
+      '(process == "Rutsa" OR eventMessage CONTAINS "Rutsa") AND NOT subsystem BEGINSWITH "com.apple.dt.xctest" AND NOT category == "EventDispatch"',
     );
   });
 

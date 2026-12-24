@@ -182,7 +182,7 @@ function onLine(line) {
   log.write(`${line}\n`);
   // The test's own lines and the verdicts, not every line of xcodebuild.
   if (
-    /^(SHOT|SYSTEM ALERT|  ALERT BUTTON|LOCATION-PROMPT|RECORDING-SHOWN|AT-START|APP-STATE|READOUT|ROUTE-DONE|TRIP-|NO-NOTICE|DUMP|  \d+ )/.test(
+    /^(SHOT|SYSTEM ALERT|  ALERT BUTTON|LOCATION-PROMPT|RECORDING-SHOWN|AT-START|APP-STATE|PDF-PREVIEW|READOUT|ROUTE-DONE|TRIP-|NO-NOTICE|DUMP|  \d+ )/.test(
       line,
     ) ||
     /error:|\*\* TEST (SUCCEEDED|FAILED)|Test Case .* (passed|failed)/.test(line)

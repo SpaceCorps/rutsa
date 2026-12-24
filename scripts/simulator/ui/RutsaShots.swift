@@ -150,7 +150,9 @@ final class RutsaShots: XCTestCase {
     print("RECORDING-SHOWN")
   }
 
-  /// The route runs: a screenshot on the way and one at its end.
+  /// The route runs: a screenshot on the way, then one when it is over. The Simulator moves more
+  /// slowly than the speed it is given, so the end is when the km have not grown for 30 s, not a
+  /// time worked out from the speed.
   func test03_Recording() {
     app.activate()
     waitFor(el("stop"), 20, "the recording")
@@ -158,7 +160,16 @@ final class RutsaShots: XCTestCase {
     sleep(UInt32(max(total / 3, 20)))
     print("READOUT: km=\(readout("current-km")) elapsed=\(readout("elapsed"))")
     shot("06-recording")
-    sleep(UInt32(max(total - total / 3, 20)))
+    var last = readout("current-km")
+    var quiet = 0
+    for _ in 1...60 {  // up to ten minutes
+      sleep(10)
+      let now = readout("current-km")
+      print("READOUT: km=\(now) elapsed=\(readout("elapsed"))")
+      quiet = now == last ? quiet + 1 : 0
+      last = now
+      if quiet >= 3 { break }
+    }
     print("ROUTE-DONE: km=\(readout("current-km")) elapsed=\(readout("elapsed"))")
     shot("07-route-done")
   }
@@ -211,6 +222,17 @@ final class RutsaShots: XCTestCase {
     shot("13-trip-menu")
     export.tap()
     waitFor(el("export-preview"), 60, "the PDF")
+    // The page is drawn by a web view, in a process of its own, a moment after the view is there:
+    // its text says that it is drawn. A preview that stays empty is shot and said, and the steps
+    // go on.
+    let page = app.webViews.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS[c] 'Trip report'")).firstMatch
+    if page.waitForExistence(timeout: 20) {
+      print("PDF-PREVIEW-SHOWN")
+    } else {
+      print("PDF-PREVIEW-EMPTY")
+      dump("the page of the PDF")
+    }
     sleep(2)
     shot("14-pdf")
     let close = el("export-close")
