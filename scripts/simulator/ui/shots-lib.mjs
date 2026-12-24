@@ -163,6 +163,50 @@ export function runnerEnv(env) {
 }
 
 /**
+ * `xcrun` arguments that print the log of the app's process in the Simulator for the last minutes,
+ * with the lines of the system about it (why it was ended: a crash, a watchdog, a signal).
+ *
+ * @param {string} device
+ * @param {string} executable the CFBundleExecutable of the app
+ * @param {number} minutes
+ * @returns {string[]}
+ */
+export function appLogArgs(device, executable, minutes) {
+  if (!UDID.test(device)) {
+    throw new Error(`device must be the UDID of a Simulator, got ${JSON.stringify(device)}`);
+  }
+  if (!SAFE_NAME.test(executable)) {
+    throw new Error(`not a plain executable name: ${JSON.stringify(executable)}`);
+  }
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
+    throw new Error(`minutes must be a whole number from 1 to 240, got ${minutes}`);
+  }
+  return [
+    "simctl",
+    "spawn",
+    device,
+    "log",
+    "show",
+    "--last",
+    `${minutes}m`,
+    "--style",
+    "compact",
+    "--predicate",
+    `process == "${executable}" OR eventMessage CONTAINS "${executable}"`,
+  ];
+}
+
+/** True for a crash report of the app: `<executable>-<date>.ips` (or the older `.crash`). */
+export function isCrashReport(name, executable) {
+  return name.startsWith(`${executable}-`) && (name.endsWith(".ips") || name.endsWith(".crash"));
+}
+
+/** Whole minutes since a time, rounded up, at least 1. */
+export function minutesSince(start, now = Date.now()) {
+  return Math.max(1, Math.ceil((now - start) / 60_000));
+}
+
+/**
  * What the host does for a line of the test output: put the Simulator at the start, start the
  * route, or nothing.
  *

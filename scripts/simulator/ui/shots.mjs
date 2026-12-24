@@ -16,8 +16,16 @@
 // (From the repository root, on the Mac. A test script run by Node; it is not part of the app, its
 // build, any image or the shipped toolchain. It runs no shell: every command gets an argument list.)
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  copyFileSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -25,6 +33,9 @@ import { START } from "../../emulator/route.mjs";
 import { routeTime, startArgs } from "../route-lib.mjs";
 import {
   PREFERRED_DEVICE,
+  appLogArgs,
+  isCrashReport,
+  minutesSince,
   SHOT_STEPS,
   hostAction,
   pickDevice,
@@ -83,7 +94,14 @@ const bundleId = run("plutil", [
   "raw",
   join(appPath, "Info.plist"),
 ]);
-console.log(`app: ${appPath} (${bundleId})`);
+const executable = run("plutil", [
+  "-extract",
+  "CFBundleExecutable",
+  "raw",
+  join(appPath, "Info.plist"),
+]);
+console.log(`app: ${appPath} (${bundleId}, ${executable})`);
+const startedAt = Date.now();
 
 // A booted device answers "Unable to boot device in current state: Booted": that is fine.
 run("xcrun", ["simctl", "boot", device.udid], true);
@@ -164,7 +182,7 @@ function onLine(line) {
   log.write(`${line}\n`);
   // The test's own lines and the verdicts, not every line of xcodebuild.
   if (
-    /^(SHOT|SYSTEM ALERT|  ALERT BUTTON|LOCATION-PROMPT|RECORDING-SHOWN|AT-START|READOUT|ROUTE-DONE|TRIP-|NO-NOTICE|DUMP|  \d+ )/.test(
+    /^(SHOT|SYSTEM ALERT|  ALERT BUTTON|LOCATION-PROMPT|RECORDING-SHOWN|AT-START|APP-STATE|READOUT|ROUTE-DONE|TRIP-|NO-NOTICE|DUMP|  \d+ )/.test(
       line,
     ) ||
     /error:|\*\* TEST (SUCCEEDED|FAILED)|Test Case .* (passed|failed)/.test(line)
@@ -183,10 +201,39 @@ function onLine(line) {
 for (const stream of [child.stdout, child.stderr]) {
   createInterface({ input: stream }).on("line", onLine);
 }
+/**
+ * What tells why the app ended, kept next to the screenshots: the crash reports of the app written
+ * since this run started (the Simulator writes them to the Mac's DiagnosticReports) and the log of
+ * its process in the Simulator (a fatal JavaScript error of a Release build is logged there).
+ */
+function keepDiagnostics() {
+  const reports = join(homedir(), "Library", "Logs", "DiagnosticReports");
+  let names = [];
+  try {
+    names = readdirSync(reports);
+  } catch {
+    // No folder: no report.
+  }
+  for (const name of names) {
+    const from = join(reports, name);
+    if (isCrashReport(name, executable) && statSync(from).mtimeMs >= startedAt) {
+      copyFileSync(from, join(out, name));
+      console.log(`crash report kept: ${name}`);
+    }
+  }
+  const appLog = spawnSync("xcrun", appLogArgs(device.udid, executable, minutesSince(startedAt)), {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  writeFileSync(join(out, "app.log"), `${appLog.stdout ?? ""}${appLog.stderr ?? ""}`);
+  console.log(`log of the app kept: app.log (${(appLog.stdout ?? "").split("\n").length} lines)`);
+}
+
 child.on("exit", (code, signal) => {
   clearTimeout(killTimer);
   log.end();
   spawnSync("xcrun", ["simctl", "location", device.udid, "clear"]);
+  keepDiagnostics();
   console.log(
     `xcodebuild ended: ${signal ?? `exit ${code}`}; the session ${verdict ?? "gave no result"}`,
   );

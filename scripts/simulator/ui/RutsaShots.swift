@@ -22,8 +22,12 @@ final class RutsaShots: XCTestCase {
   lazy var app = XCUIApplication(bundleIdentifier: bundleId)
   let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
-  override func setUp() {
+  /// Set when a step failed with the app no longer running: the steps after it would only wait.
+  static var appEnded = false
+
+  override func setUpWithError() throws {
     continueAfterFailure = false
+    if RutsaShots.appEnded { throw XCTSkip("the app ended in an earlier step") }
   }
 
   // MARK: helpers
@@ -61,6 +65,12 @@ final class RutsaShots: XCTestCase {
   func waitFor(_ element: XCUIElement, _ seconds: TimeInterval, _ what: String) {
     if !element.waitForExistence(timeout: seconds) {
       shot("failed-\(what.replacingOccurrences(of: " ", with: "-"))")
+      print("APP-STATE: \(app.state.rawValue)")
+      if app.state == .notRunning {
+        RutsaShots.appEnded = true
+        XCTFail("the app is not running (waiting for \(what))")
+        return
+      }
       dump("waiting for \(what)")
       XCTFail("did not find \(what) within \(Int(seconds)) s")
     }

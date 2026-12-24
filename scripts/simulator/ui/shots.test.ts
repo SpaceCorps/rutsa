@@ -2,6 +2,9 @@ import { describe, expect, test } from "vite-plus/test";
 import {
   MARKERS,
   PREFERRED_DEVICE,
+  appLogArgs,
+  isCrashReport,
+  minutesSince,
   SHOT_STEPS,
   hostAction,
   pickDevice,
@@ -148,5 +151,35 @@ describe("the lines the host acts on", () => {
       "failed",
     );
     expect(sessionVerdict("Test Suite 'RutsaShots' passed at 2026-12-24")).toBeNull();
+  });
+});
+
+describe("what tells why the app ended", () => {
+  test("is the log of its process for the last minutes", () => {
+    const args = appLogArgs(UDID, "Rutsa", 20);
+    expect(args.slice(0, 5)).toEqual(["simctl", "spawn", UDID, "log", "show"]);
+    expect(args[args.indexOf("--last") + 1]).toBe("20m");
+    expect(args[args.indexOf("--predicate") + 1]).toBe(
+      'process == "Rutsa" OR eventMessage CONTAINS "Rutsa"',
+    );
+  });
+
+  test("refuses a name that could change the predicate, or a wrong time", () => {
+    expect(() => appLogArgs(UDID, 'Rutsa" OR 1', 20)).toThrow(/executable/);
+    expect(() => appLogArgs("booted", "Rutsa", 20)).toThrow(/UDID/);
+    expect(() => appLogArgs(UDID, "Rutsa", 0)).toThrow(/minutes/);
+  });
+
+  test("keeps the crash reports of the app only", () => {
+    expect(isCrashReport("Rutsa-2026-12-24-164812.ips", "Rutsa")).toBe(true);
+    expect(isCrashReport("Rutsa-2026-12-24-164812.crash", "Rutsa")).toBe(true);
+    expect(isCrashReport("RutsaShots-Runner-2026-12-24.ips", "Rutsa")).toBe(false);
+    expect(isCrashReport("Rutsa-2026-12-24.diag", "Rutsa")).toBe(false);
+  });
+
+  test("counts the minutes since the start, rounded up", () => {
+    expect(minutesSince(0, 1)).toBe(1);
+    expect(minutesSince(0, 61_000)).toBe(2);
+    expect(minutesSince(0, 0)).toBe(1);
   });
 });
