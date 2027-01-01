@@ -2,7 +2,8 @@ import { useTheme } from "@obop/ui-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { t, type MessageKey } from "../../i18n/index.ts";
-import { SHADOW, TAB_BAR_LINE } from "../look.ts";
+import { GLASS_SELECTED, SHADOW, TAB_BAR_LINE } from "../look.ts";
+import { Glass, LIQUID_GLASS } from "./Glass.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { Fade } from "./Screen.tsx";
 import { TABS, type Tab } from "../view/router.ts";
@@ -23,8 +24,8 @@ const TAB_ICON = 26;
  */
 export const TAB_BAR_WIDTH = TABS.length * TAB_WIDTH + 2 * PAD + 2;
 const WIDTH = TAB_BAR_WIDTH;
-/** The thickness of its line (`TAB_BAR_LINE`). */
-const LINE = TAB_BAR_LINE;
+/** The thickness of its line (`TAB_BAR_LINE`); none on Liquid Glass, which has an edge of its own. */
+const LINE = LIQUID_GLASS ? 0 : TAB_BAR_LINE;
 /**
  * The distance of the words of the record widget from the top edge of the switcher (with its line):
  * that of the words of the card of a trip from its top (`CurrentWidget`).
@@ -48,7 +49,8 @@ const TAB_LOOK: Readonly<Record<Tab, { icon: IconName; label: MessageKey }>> = {
  * screen, with the record widget (`header`) over History, Map (the home screen) and Profile, each
  * a symbol without words (M3a; a screen reader still says its name); the tab shown is marked, white
  * on a place of the screen's colour, the others grey. It is at the bottom of every screen, the
- * footer of the app: on a screen over the tabs no tab is marked.
+ * footer of the app: on a screen over the tabs no tab is marked. On iOS 26 it is Liquid Glass
+ * (`Glass`, M3c), the tab shown a light pill in it, and the screen shows through it.
  */
 export function TabBar({
   tab,
@@ -79,8 +81,10 @@ export function TabBar({
       {TABS.map((name) => {
         const shown = name === tab;
         const look = TAB_LOOK[name];
-        // The tab shown is white on a place of the screen's colour; the others are grey.
+        // The tab shown is white on a place of the screen's colour (a light pill on the glass); the
+        // others are grey.
         const ink = shown ? theme.c.text : theme.c.textSubtle;
+        const place = LIQUID_GLASS ? GLASS_SELECTED : theme.c.bg;
         return (
           <Pressable
             key={name}
@@ -94,7 +98,7 @@ export function TabBar({
               borderRadius: (BAR - 2 * PAD) / 2,
               alignItems: "center",
               justifyContent: "center",
-              backgroundColor: shown ? theme.c.bg : "transparent",
+              backgroundColor: shown ? place : "transparent",
             }}
           >
             <Icon name={look.icon} color={ink} size={TAB_ICON} />
@@ -118,24 +122,23 @@ export function TabBar({
         alignItems: "center",
       }}
     >
-      {fade ? <Fade color={theme.c.bg} toward="top" /> : null}
-      <View
+      {/* On Liquid Glass the content under it shows through the glass, blurred, as in iOS 26. */}
+      {fade && !LIQUID_GLASS ? <Fade color={theme.c.bg} toward="top" /> : null}
+      <Glass
         accessibilityRole="tablist"
         testID="tab-bar"
         onLayout={(e) => onRoom?.(e.nativeEvent.layout.height + LIFT + 4)}
-        style={{
-          width: WIDTH,
-          padding: PAD,
-          borderRadius: 28,
-          backgroundColor: theme.c.surface,
-          borderWidth: LINE,
-          borderColor: theme.c.border,
+        fill={theme.c.surface}
+        line={theme.c.border}
+        lineWidth={LINE}
+        shadow={{
           elevation: 8,
           shadowColor: SHADOW,
           shadowOpacity: 0.15,
           shadowRadius: 12,
           shadowOffset: { width: 0, height: 4 },
         }}
+        style={{ width: WIDTH, padding: PAD, borderRadius: 28 }}
       >
         {/* The record widget over the tabs, as wide as the switcher (its padding taken back): its
           words as far from the left and the top edge as those of the card of a trip
@@ -152,7 +155,7 @@ export function TabBar({
           {header}
         </View>
         {tabs}
-      </View>
+      </Glass>
     </View>
   );
 }
