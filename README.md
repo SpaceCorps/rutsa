@@ -47,4 +47,4 @@ Built by [SpaceCorps](https://spacecorps.tech). More projects: [github.com/Space
 
 ## Licence
 
-Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Copyright 2026 SpaceCorps contributors.
+Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Copyright 2027 SpaceCorps contributors.
